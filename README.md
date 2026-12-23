@@ -1,17 +1,25 @@
 # Miggy
 
-Chat room, PM, gift, dan game koin virtual. Akun sama di aplikasi Android
-dan versi web.
+Chat room, PM, gift, dan game koin virtual. Akun sama di Android dan web.
 
-- **Download Android:** [GitHub Releases](https://github.com/suromadu/miggy/releases)
-- **Versi web:** https://miggy-suromadu.vercel.app/
+- **Web:** https://miggy-suromadu.vercel.app/
+- **Android:** [Download APK di Releases](https://github.com/suromadu/miggy/releases)
 
-Repo ini berisi kode versi web (static, tanpa build step: `index.html`,
-`assets/`, `vercel.json`) di root, supaya Vercel project `miggy` bisa
-deploy otomatis dari GitHub. APK Android diterbitkan sebagai GitHub
-Release di repo yang sama.
+## Versi web (React + Vite)
 
-Web bicara ke API + websocket https://migme.go.altare.global — akun, koin,
-dan data sama dengan aplikasi Android. Server Altare wajib versi
-0.1.17-pm (CORS, ganti sandi, voucher MIGGY, PM antarperangkat +
-daftar percakapan) agar semua fitur web berfungsi.
+Kode web ada di repo ini (root): `src/App.jsx`, dibangun Vite, deploy
+otomatis ke Vercel setiap push ke `main`.
+
+Fitur web: login/daftar (ID tersimpan), room chat realtime, PM dengan
+badge belum dibaca + percakapan terakhir, kirim gift 50 ikon, Toko Koin
+(paket Hemat, minta beli via admin, tukar voucher MIGGY), poker &
+blackjack, profil + ganti sandi, foto profil dari kamera/file, kirim
+gambar dari kamera/file di room & PM (20 koin), notifikasi browser
+untuk PM/gift/permintaan beli saat tab tidak terlihat, PWA
+(manifest + service worker).
+
+Catatan notifikasi: notifikasi bekerja selama tab terbuka (termasuk
+tersembunyi). Push saat tab tertutup total butuh web-push/VAPID di
+server backend — belum diimplementasikan.
+
+Server API/websocket: `https://migme.go.altare.global` (Altare).
