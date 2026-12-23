@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Miggy — Chat Room, PM, Gift & Game Koin</title>
+<meta name="description" content="Miggy versi web: masuk room, chat, PM, kirim gift, toko koin, blackjack dan poker koin virtual. Akun sama dengan aplikasi Android.">
+<link rel="icon" href="assets/icon-192.png">
+<style>
+:root{--blue:#0b4f8a;--blue2:#0a437c;--bg:#eaf4fb;--card:#fff;--ink:#0a2a44;--mut:#5b7a94;--org:#ed7d1a;--band:#dcecf7;--line:#c8deee}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;font-weight:600;font-size:15px}
+.btn{background:var(--org);color:#fff}.btn2{background:var(--blue);color:#fff}.ghost{background:var(--band);color:var(--blue2)}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff;color:var(--ink)}
+header{background:var(--blue);color:#fff;display:flex;align-items:center;gap:10px;padding:8px 14px;position:sticky;top:0;z-index:5}
+header img{width:36px;height:36px;border-radius:9px}header b{font-size:20px;flex:1}
+header .me{font-size:13px;opacity:.95;text-align:right}
+nav{display:flex;background:var(--blue2);position:sticky;top:52px;z-index:5;overflow-x:auto}
+nav button{flex:1;background:none;color:#bcd8ee;border-radius:0;padding:11px 6px;font-size:14px;white-space:nowrap}
+nav button.on{color:#fff;border-bottom:3px solid var(--org)}
+main{max-width:860px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.band{background:var(--band);border-radius:8px;padding:6px 10px;font-weight:700;color:var(--blue2);margin:14px 0 8px;font-size:14px}
+.mut{color:var(--mut);font-size:13px}.err{background:#fde8e8;color:#8a1f1f;border-radius:10px;padding:10px;margin:10px 0}
+.ok{background:#e3f6e8;color:#14532d;border-radius:10px;padding:10px;margin:10px 0}
+.room{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;cursor:pointer}
+.room b{flex:1}.cap{color:var(--mut);font-size:13px}
+#chatlog,#pmlog{height:46vh;overflow-y:auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.msg{margin:4px 0;line-height:1.45;word-wrap:break-word}.msg .u{font-weight:700}
+.sys{color:var(--mut);font-style:italic;font-size:13px}
+.lvl{background:var(--org);color:#fff;border-radius:6px;padding:0 5px;font-size:11px;font-weight:700;vertical-align:2px}
+.sendrow{display:flex;gap:8px;margin-top:10px}.sendrow input{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:var(--band);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.gift{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;cursor:pointer}
+.gift img{width:56px;height:56px}.gift.sel{outline:3px solid var(--org)}
+.playcard{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:58px;height:82px;background:#fff;border:2px solid var(--line);border-radius:10px;margin:4px;font-size:22px;font-weight:800}
+.playcard.red{color:#c0392b}.playcard.hold{outline:3px solid var(--org);background:#fff4e8}
+.playcard small{font-size:10px;color:var(--org)}
+#login{max-width:400px;margin:6vh auto;padding:14px}#login img{width:120px;height:120px;border-radius:26px;display:block;margin:0 auto 10px}
+#login h1{text-align:center;color:var(--blue);margin:4px}
+label{font-size:13px;font-weight:600;color:var(--blue2);display:block;margin:12px 0 4px}
+.hidden{display:none!important}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.badge{background:#e53935;color:#fff;border-radius:999px;padding:0 7px;font-size:12px;font-weight:800;margin-left:4px;vertical-align:2px}.conv{display:flex;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;align-items:center}.conv b{flex:1}.conv .last{color:var(--mut);font-size:13px;font-weight:400}.dot{color:#2e9e4f}.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;z-index:9;max-width:92vw;text-align:center}
+@media(max-width:560px){#chatlog,#pmlog{height:52vh}header .me{display:none}}
+</style>
+</head>
+<body>
+
+<section id="login">
+  <img src="assets/logo.png" alt="Logo Miggy">
+  <h1>Miggy</h1>
+  <p class="mut" style="text-align:center">Chat room, PM, gift &amp; game koin.<br>Akun sama dengan aplikasi Android.</p>
+  <div id="loginErr"></div>
+  <label>ID / Username</label>
+  <input id="username" autocomplete="username" placeholder="3-20 karakter">
+  <label>Password</label>
+  <input id="password" type="password" autocomplete="current-password" placeholder="Minimal 6 karakter">
+  <p class="mut" id="savedNote"></p>
+  <div class="row">
+    <button class="btn" id="btnLogin">Masuk</button>
+    <button class="btn2" id="btnRegister">Daftar</button>
+  </div>
+  <p class="mut" style="text-align:center;margin-top:16px">Belum punya aplikasi? <a href="https://github.com/suromadu/miggy/releases" target="_blank" rel="noopener">Download Miggy Android</a></p>
+</section>
+
+<section id="app" class="hidden">
+  <header>
+    <img src="assets/logo.png" alt="">
+    <b>Miggy</b>
+    <div class="me"><span id="meName"></span><br><span id="meCoins"></span></div>
+    <button class="ghost" id="btnLogout">Keluar akun</button>
+  </header>
+  <nav id="tabs">
+    <button data-tab="room" class="on">ROOM</button>
+    <button data-tab="pm">PM<span id="pmBadge" class="badge hidden">0</span></button>
+    <button data-tab="gift">GIFT</button>
+    <button data-tab="shop">TOKO KOIN</button>
+    <button data-tab="game">GAME</button>
+    <button data-tab="profile">PROFIL</button>
+  </nav>
+  <main>
+    <div id="banner"></div>
+
+    <div id="tab-room">
+      <div id="roomListWrap">
+        <div class="band">👥 Online (<span id="onlineCount">0</span>) — tap nama untuk PM</div>
+        <div class="chips" id="onlineChips"></div>
+        <div class="band">💬 Daftar Room</div>
+        <div id="roomList"></div>
+        <div class="card">
+          <b>Buat room</b>
+          <label>Nama room</label><input id="newRoomName" placeholder="3-30 karakter">
+          <label>Topik</label><input id="newRoomTopic" placeholder="Topik room">
+          <p><button class="btn2" id="btnCreateRoom">Buat Room</button></p>
+        </div>
+      </div>
+      <div id="roomChatWrap" class="hidden">
+        <div class="row" style="align-items:center">
+          <button class="ghost" id="btnLeaveRoom" style="flex:0 0 auto">← Room</button>
+          <b id="roomTitle" style="flex:1"></b>
+        </div>
+        <p class="mut" id="roomTopic"></p>
+        <div id="chatlog"></div>
+        <div class="sendrow">
+          <input id="chatInput" placeholder="Tulis pesan… (/me, /roll, /gift)">
+          <button class="btn" id="btnSendChat">Kirim</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-pm" class="hidden">
+      <div class="band">✉️ Pesan Pribadi</div>
+      <div class="sendrow" style="margin:0 0 10px">
+        <input id="pmTo" placeholder="ID tujuan">
+        <button class="btn2" id="btnOpenPm">Buka PM</button>
+      </div>
+      <div class="band">🕘 Percakapan terakhir</div><div id="pmConvs"><p class="mut">Belum ada percakapan.</p></div><div class="band">👥 Online</div><div class="chips" id="pmChips"></div>
+      <div id="pmWrap" class="hidden">
+        <p><b id="pmTitle"></b></p>
+        <div id="pmlog"></div>
+        <div class="sendrow">
+          <input id="pmInput" placeholder="Tulis PM…">
+          <button class="btn" id="btnSendPm">Kirim</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-gift" class="hidden">
+      <div class="band">🎁 Kirim Gift</div>
+      <label>Kirim ke ID</label>
+      <input id="giftTo" placeholder="ID penerima">
+      <label>Pesan (opsional)</label>
+      <input id="giftMsg" placeholder="Pesan untuk penerima">
+      <p class="mut" id="giftSel">Pilih gift di bawah.</p>
+      <p><button class="btn" id="btnSendGift">Kirim Gift</button></p>
+      <div class="grid" id="giftGrid"></div>
+    </div>
+
+    <div id="tab-shop" class="hidden">
+      <div class="card">
+        <div class="mut">Saldo saya</div>
+        <h2 id="shopBalance" style="margin:4px 0">-</h2>
+        <button class="ghost" id="btnDaily">🎁 Klaim bonus harian</button>
+      </div>
+      <div class="band">🪙 Paket Koin</div>
+      <div class="card">
+        <label>Pilih paket</label>
+        <select id="pkgSelect"></select>
+        <p><button class="btn" id="btnBuy">Minta Beli via Admin</button></p>
+        <p class="mut">Pilih paket, kirim permintaan, lalu admin menghubungimu untuk pembayaran dan kode voucher.</p>
+        <div id="buyStatus"></div>
+      </div>
+      <div class="band">🎟️ Tukar Voucher</div>
+      <div class="card">
+        <label>Kode voucher</label>
+        <div class="sendrow" style="margin:0">
+          <input id="voucherCode" placeholder="MIGGY-XXXX-XXXX">
+          <button class="btn2" id="btnRedeem">Tukar</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-game" class="hidden">
+      <div class="band">♠️ Poker — Jacks or Better</div>
+      <div class="card">
+        <div id="pokerCards"></div>
+        <p id="pokerInfo" class="mut">Taruhan 10–500 koin. Deal 5 kartu, tap kartu untuk HOLD, lalu Draw.</p>
+        <div class="sendrow" style="margin:0">
+          <input id="pokerBet" type="number" value="50" min="10" max="500">
+          <button class="btn" id="btnPokerDeal">Deal</button>
+          <button class="btn2 hidden" id="btnPokerDraw">Draw</button>
+        </div>
+        <p class="mut">Pair J+ 1x · Two Pair 2x · Three of a Kind 3x · Straight 4x · Flush 6x · Full House 9x · Four of a Kind 25x · Straight Flush 50x · Royal Flush 250x</p>
+      </div>
+      <div class="band">🃏 Blackjack</div>
+      <div class="card">
+        <p class="mut" style="margin:0">Dealer</p><div id="bjDealer"></div>
+        <p class="mut" style="margin:6px 0 0">Kamu</p><div id="bjPlayer"></div>
+        <p id="bjInfo" class="mut">Taruhan 10–500 koin.</p>
+        <div class="sendrow" style="margin:0">
+          <input id="bjBet" type="number" value="50" min="10" max="500">
+          <button class="btn" id="btnBjDeal">Deal</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn2" id="btnBjHit">Hit</button>
+          <button class="btn2" id="btnBjStand">Stand</button>
+          <button class="ghost" id="btnBjDouble">Double</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-profile" class="hidden">
+      <div class="card">
+        <h2 id="profName" style="margin:0"></h2>
+        <p class="mut" id="profMeta"></p>
+        <label>Nama tampilan</label><input id="profDisplay">
+        <label>Status</label><input id="profStatus">
+        <label>Bio</label><textarea id="profBio" rows="3"></textarea>
+        <label>Kota</label><input id="profCity">
+        <p><button class="btn" id="btnSaveProfile">Simpan Profil</button></p>
+      </div>
+      <div class="band">🔑 Ganti Sandi</div>
+      <div class="card">
+        <p class="mut">Isi sandi baru (minimal 6 karakter). Sandi lama tidak perlu diisi karena kamu sedang login. Sandi baru langsung berlaku untuk login berikutnya di web dan aplikasi.</p>
+        <label>Sandi baru</label><input id="newPassword" type="password" autocomplete="new-password">
+        <label>Ulangi sandi baru</label><input id="confirmPassword" type="password" autocomplete="new-password">
+        <p><button class="btn" id="btnChangePassword">Ganti Sandi</button></p>
+      </div>
+      <div class="band">🎁 Gift diterima</div>
+      <div id="receivedGifts" class="mut">-</div>
+    </div>
+  </main>
+</section>
+
+<script>
+const API = 'https://migme.go.altare.global';
+const WS = 'wss://migme.go.altare.global/ws';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let token = localStorage.getItem('miggy_token') || '';
+let me = null, ws = null, currentRoom = null, pmUser = null, online = [];
+let activeTab='room', unreadPm=new Set(), pmSeenIds=new Set();
+let selectedGift = null, pokerHeld = [false,false,false,false,false], pokerActive = false;
+
+function toast(t, onClick){ const d=document.createElement('div'); d.className='toast'; d.textContent=t;
+  if(onClick){ d.style.cursor='pointer'; d.title='Tap untuk membuka'; d.onclick=()=>{ d.remove(); onClick(); }; }
+  document.body.appendChild(d); setTimeout(()=>d.remove(), onClick?8000:3500); }
+// pm-badge-fix: badge belum dibaca di tab PM + toast bisa ditap
+function updatePmBadge(){ const b=$('pmBadge'); b.textContent=unreadPm.size; b.classList.toggle('hidden', unreadPm.size===0); }
+function banner(t, ok){ $('banner').innerHTML = t ? `<div class="${ok?'ok':'err'}">${esc(t)}</div>` : ''; }
+async function api(path, opts={}){
+  const r = await fetch(API + path, { method: opts.method||'GET',
+    headers: { 'Content-Type':'application/json', ...(token?{Authorization:'Bearer '+token}:{}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(data.error || ('Error '+r.status));
+  return data;
+}
+function setMe(u){ if(!u) return; me=u;
+  $('meName').textContent = u.username + ' · Lv ' + u.level;
+  $('meCoins').textContent = '🪙 ' + Number(u.coins).toLocaleString('id-ID') + ' koin';
+  $('shopBalance').textContent = Number(u.coins).toLocaleString('id-ID') + ' koin';
+}
+
+// ---------- Auth ----------
+const savedId = localStorage.getItem('miggy_saved_id');
+if (savedId){ $('username').value = savedId; $('savedNote').textContent = 'ID terakhir tersimpan di browser ini. Password tidak disimpan.'; }
+async function auth(path){
+  $('loginErr').innerHTML='';
+  try{
+    const d = await api(path,{method:'POST',body:{username:$('username').value.trim(),password:$('password').value}});
+    token = d.token; localStorage.setItem('miggy_token',token);
+    localStorage.setItem('miggy_saved_id', d.user.username);
+    enterApp(d.user);
+  }catch(e){ $('loginErr').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$('btnLogin').onclick = () => auth('/api/login');
+$('btnRegister').onclick = () => auth('/api/register');
+$('password').addEventListener('keydown', e => { if(e.key==='Enter') auth('/api/login'); });
+$('btnLogout').onclick = () => {
+  token=''; unreadPm.clear(); updatePmBadge(); localStorage.removeItem('miggy_token');
+  if(ws) ws.close();
+  $('app').classList.add('hidden'); $('login').classList.remove('hidden');
+  const id = localStorage.getItem('miggy_saved_id');
+  if(id){ $('username').value=id; $('savedNote').textContent='ID terakhir tersimpan di browser ini. Password tidak disimpan.'; }
+};
+
+// ---------- Tabs ----------
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  activeTab=b.dataset.tab;
+  ['room','pm','gift','shop','game','profile'].forEach(t => $('tab-'+t).classList.toggle('hidden', t!==b.dataset.tab));
+  if(activeTab==='pm') loadConversations();
+  if(b.dataset.tab==='gift') loadGifts();
+  if(b.dataset.tab==='shop') loadShop();
+  if(b.dataset.tab==='game') loadGame();
+  if(b.dataset.tab==='profile') loadProfile();
+  if(b.dataset.tab==='room') loadRooms();
+});
+function gotoTab(t){ document.querySelector(`#tabs button[data-tab="${t}"]`).click(); }
+
+// ---------- WebSocket ----------
+function connectWs(){
+  ws = new WebSocket(WS);
+  ws.onopen = () => ws.send(JSON.stringify({type:'auth', token}));
+  ws.onclose = () => { if(token) setTimeout(connectWs, 3000); };
+  ws.onmessage = (ev) => {
+    let m; try{ m = JSON.parse(ev.data); }catch{ return; }
+    if(m.type==='welcome'){ setMe(m.user); setOnline(m.online||[]); }
+    else if(m.type==='presence'){ setOnline(m.online||[]); }
+    else if(m.type==='room_joined'){ showRoom(m.room, m.messages||[]); }
+    else if(m.type==='room_message'){ if(currentRoom && m.message.roomId===currentRoom.id) appendMsg($('chatlog'), m.message); }
+    else if(m.type==='pm'){
+      const from=m.message.fromUsername||m.message.from;
+      if(pmUser===from && activeTab==='pm'){ appendPmMsg(m.message); }
+      else { unreadPm.add(from); updatePmBadge();
+        toast('✉️ PM dari ' + from + ' — tap untuk membuka', ()=>openPm(from)); }
+      loadConversations();
+    }
+    else if(m.type==='pm_sent'){
+      // PM terkirim dari perangkat lain akun sama (mis. app) ikut tampil.
+      if(m.message.to && pmUser===m.message.to) appendPmMsg(m.message);
+      loadConversations();
+    }
+    else if(m.type==='gift_received'){ toast('🎁 Gift masuk dari ' + (m.send?.from?.username || 'seseorang')); }
+    else if(m.type==='coin_purchase_request'){ toast('🪙 Permintaan beli koin dari ' + (m.request?.username || 'user')); }
+    else if(m.type==='coin_purchase_request_status'){ toast('Permintaan beli: ' + m.request.status); loadShop(); }
+    else if(m.type==='command_result' || m.type==='gift_result'){ toast(m.text); }
+    else if(m.type==='xp_update' || m.type==='coins_changed'){ setMe(m.user); }
+    else if(m.type==='error'){ banner(m.message); }
+  };
+}
+function wsSend(o){ if(ws && ws.readyState===1) ws.send(JSON.stringify(o)); }
+function setOnline(list){
+  online = list;
+  $('onlineCount').textContent = list.length;
+  const chip = (u) => `<span class="chip" data-user="${esc(u.username)}">${esc(u.username)} <span class="lvl">${u.level}</span></span>`;
+  $('onlineChips').innerHTML = list.map(chip).join('') || '<span class="mut">Belum ada yang online.</span>';
+  $('pmChips').innerHTML = list.filter(u=>!me||u.username!==me.username).map(chip).join('');
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => { openPm(c.dataset.user); });
+}
+
+// ---------- Room ----------
+async function loadRooms(){
+  try{
+    const d = await api('/api/rooms');
+    $('roomList').innerHTML = d.rooms.map(r => `
+      <div class="room" data-id="${r.id}">
+        <b>${r.category==='official'?'⭐ ':''}${esc(r.name)}${r.locked?' 🔒':''}<br><span class="mut">${esc(r.topic||'')}</span></b>
+        <span class="cap">(${r.onlineMembers}/${r.capacity})</span>
+      </div>`).join('') || '<p class="mut">Belum ada room.</p>';
+    document.querySelectorAll('.room').forEach(el => el.onclick = () => {
+      const r = d.rooms.find(x=>x.id==el.dataset.id);
+      let password;
+      if(r.locked) password = prompt('Password room ' + r.name) || '';
+      wsSend({type:'join_room', roomId:r.id, ...(password?{password}:{})});
+    });
+  }catch(e){ banner(e.message); }
+}
+$('btnCreateRoom').onclick = async () => {
+  try{
+    await api('/api/rooms',{method:'POST',body:{name:$('newRoomName').value.trim(),topic:$('newRoomTopic').value.trim(),capacity:60}});
+    $('newRoomName').value=''; $('newRoomTopic').value=''; loadRooms(); toast('Room dibuat.');
+  }catch(e){ banner(e.message); }
+};
+function showRoom(room, messages){
+  currentRoom = room;
+  $('roomListWrap').classList.add('hidden');
+  $('roomChatWrap').classList.remove('hidden');
+  $('roomTitle').textContent = room.name;
+  $('roomTopic').textContent = room.topic || '';
+  $('chatlog').innerHTML = '';
+  messages.forEach(m => appendMsg($('chatlog'), m));
+}
+$('btnLeaveRoom').onclick = () => {
+  if(currentRoom) wsSend({type:'leave_room', roomId:currentRoom.id});
+  currentRoom = null;
+  $('roomChatWrap').classList.add('hidden');
+  $('roomListWrap').classList.remove('hidden');
+  loadRooms();
+};
+function appendMsg(log, m){
+  const d = document.createElement('div');
+  if(m.kind==='system'){ d.className='msg sys'; d.textContent = m.body; }
+  else{
+    d.className='msg';
+    d.innerHTML = `<span class="u">${esc(m.from)}</span> <span class="lvl">${m.fromLevel??''}</span>: ${esc(m.body)}`;
+    if(m.imageUrl) d.innerHTML += `<br><span class="mut">[gambar — buka di aplikasi]</span>`;
+  }
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+function sendChat(){
+  const body = $('chatInput').value.trim(); if(!body || !currentRoom) return;
+  wsSend({type:'room_message', roomId:currentRoom.id, body});
+  $('chatInput').value='';
+}
+$('btnSendChat').onclick = sendChat;
+$('chatInput').addEventListener('keydown', e => { if(e.key==='Enter') sendChat(); });
+
+// ---------- PM ----------
+function appendPmMsg(m){ if(m.id && pmSeenIds.has(m.id)) return; if(m.id) pmSeenIds.add(m.id); appendMsg($('pmlog'), m); }
+async function loadConversations(){
+  if(!token) return;
+  try{
+    const d = await api('/api/pm/conversations');
+    $('pmConvs').innerHTML = (d.conversations||[]).map(c=>`
+      <div class="conv" data-user="${esc(c.username)}">
+        <b>${c.online?'<span class="dot">●</span> ':''}${esc(c.username)}${unreadPm.has(c.username)?'<span class="badge">baru</span>':''}<br>
+        <span class="last">${c.lastFromMe?'Kamu: ':''}${esc(String(c.lastBody||'').slice(0,60))}</span></b>
+        <span class="mut">${c.lastAt?new Date(c.lastAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):''}</span>
+      </div>`).join('') || '<p class="mut">Belum ada percakapan.</p>';
+    document.querySelectorAll('.conv').forEach(el=>el.onclick=()=>openPm(el.dataset.user));
+  }catch(e){ /* server lama tanpa endpoint: daftar online tetap jalan */ }
+}
+async function openPm(username){
+  pmUser = username; unreadPm.delete(username); updatePmBadge(); gotoTab('pm');
+  $('pmTo').value = username;
+  $('pmTitle').textContent = 'PM dengan ' + username;
+  $('pmWrap').classList.remove('hidden');
+  try{
+    const d = await api('/api/pm/' + encodeURIComponent(username) + '/messages');
+    $('pmlog').innerHTML=''; pmSeenIds=new Set(); d.messages.forEach(m=>appendPmMsg(m)); loadConversations();
+  }catch(e){ banner(e.message); }
+}
+$('btnOpenPm').onclick = () => { const u=$('pmTo').value.trim(); if(u) openPm(u); };
+function sendPm(){
+  const body = $('pmInput').value.trim(); if(!body || !pmUser) return;
+  wsSend({type:'pm', to:pmUser, body}); $('pmInput').value='';
+}
+$('btnSendPm').onclick = sendPm;
+$('pmInput').addEventListener('keydown', e => { if(e.key==='Enter') sendPm(); });
+
+// ---------- Gift ----------
+async function loadGifts(){
+  try{
+    const d = await api('/api/gifts?limit=50');
+    $('giftGrid').innerHTML = d.gifts.map(g => `
+      <div class="gift" data-id="${g.id}">
+        ${g.icon?`<img src="assets/gifts/giftpack_${String(g.icon).padStart(2,'0')}.png" alt="">`:`<div style="font-size:40px">${esc(g.emoji||'🎁')}</div>`}
+        <div><b>${esc(g.name)}</b></div><div class="mut">🪙 ${g.price}</div>
+      </div>`).join('');
+    document.querySelectorAll('.gift').forEach(el => el.onclick = () => {
+      document.querySelectorAll('.gift').forEach(x=>x.classList.remove('sel'));
+      el.classList.add('sel');
+      selectedGift = d.gifts.find(g=>g.id==el.dataset.id);
+      $('giftSel').textContent = `Terpilih: ${selectedGift.name} — ${selectedGift.price} koin`;
+    });
+  }catch(e){ banner(e.message); }
+}
+$('btnSendGift').onclick = async () => {
+  if(!selectedGift) return banner('Pilih gift dulu.');
+  const to = $('giftTo').value.trim(); if(!to) return banner('Isi ID penerima dulu.');
+  try{
+    const d = await api('/api/gifts/send',{method:'POST',body:{giftId:selectedGift.id,to,message:$('giftMsg').value.trim()||undefined}});
+    setMe(d.user); banner(`Gift ${selectedGift.name} terkirim ke ${to}.`, true);
+  }catch(e){ banner(e.message); }
+};
+
+// ---------- Toko Koin ----------
+async function loadShop(){
+  try{
+    const d = await api('/api/shop');
+    $('shopBalance').textContent = Number(d.balance).toLocaleString('id-ID') + ' koin';
+    $('pkgSelect').innerHTML = d.packages.map(p =>
+      `<option value="${p.id}">🪙 ${Number(p.coins).toLocaleString('id-ID')} koin · ${esc(p.priceLabel)}</option>`).join('');
+    $('btnDaily').disabled = d.dailyBonus.claimedToday;
+    $('btnDaily').textContent = d.dailyBonus.claimedToday ? 'Bonus hari ini sudah diklaim' : `🎁 Klaim bonus harian +${d.dailyBonus.amount}`;
+    const r = await api('/api/shop/purchase-requests').catch(()=>({requests:[]}));
+    const pending = (r.requests||[]).find(x=>x.status==='pending');
+    $('buyStatus').innerHTML = pending
+      ? `<div class="ok">Permintaan beli ${Number(pending.coins).toLocaleString('id-ID')} koin (${esc(pending.priceLabel)}) menunggu admin.</div>` : '';
+  }catch(e){ banner(e.message); }
+}
+$('btnDaily').onclick = async () => {
+  try{ const d = await api('/api/shop/daily',{method:'POST',body:{}}); setMe(d.user); loadShop(); toast('+'+d.amount+' koin'); }
+  catch(e){ banner(e.message); }
+};
+$('btnBuy').onclick = async () => {
+  try{
+    await api('/api/shop/purchase-requests',{method:'POST',body:{packageId:$('pkgSelect').value}});
+    banner('Permintaan terkirim. Admin akan menghubungimu untuk pembayaran dan kode voucher.', true);
+    loadShop();
+  }catch(e){ banner(e.message); }
+};
+$('btnRedeem').onclick = async () => {
+  try{
+    const d = await api('/api/shop/redeem',{method:'POST',body:{code:$('voucherCode').value.trim()}});
+    setMe(d.user); $('voucherCode').value='';
+    banner('Voucher berhasil ditukar jadi koin.', true); loadShop();
+  }catch(e){ banner(e.message); }
+};
+
+// ---------- Game ----------
+const SUIT = {S:'♠',H:'♥',D:'♦',C:'♣'};
+function cardHtml(code, held, idx){
+  if(!code) return '<span class="playcard">🂠</span>';
+  const rank = code.slice(0,-1), suit = code.slice(-1);
+  const red = suit==='H'||suit==='D';
+  return `<span class="playcard ${red?'red':''} ${held?'hold':''}" ${idx!==undefined?`data-idx="${idx}" style="cursor:pointer"`:''}>${esc(rank)}${SUIT[suit]||suit}${held?'<small>HOLD</small>':''}</span>`;
+}
+async function loadGame(){
+  try{
+    const d = await api('/api/game/state'); setMe(d.user);
+    if(d.poker.activeGame) renderPoker(d.poker.activeGame);
+    if(d.blackjack.activeGame) renderBj(d.blackjack.activeGame);
+  }catch(e){ banner(e.message); }
+}
+function renderPoker(g){
+  pokerActive = g.status==='playing';
+  pokerHeld = g.held || [false,false,false,false,false];
+  $('pokerCards').innerHTML = g.cards.map((c,i)=>cardHtml(c, pokerHeld[i], i)).join('');
+  document.querySelectorAll('#pokerCards .playcard').forEach(el => el.onclick = () => {
+    if(!pokerActive) return;
+    const i = Number(el.dataset.idx); pokerHeld[i] = !pokerHeld[i];
+    el.classList.toggle('hold', pokerHeld[i]);
+    el.innerHTML = el.innerHTML.replace(/<small>HOLD<\/small>/,'') + (pokerHeld[i]?'<small>HOLD</small>':'');
+  });
+  $('btnPokerDraw').classList.toggle('hidden', !pokerActive);
+  $('btnPokerDeal').classList.toggle('hidden', pokerActive);
+  $('pokerInfo').textContent = pokerActive
+    ? `Taruhan ${g.bet} koin. Tap kartu untuk HOLD, lalu Draw.`
+    : (g.payout>0 ? `Menang ${g.payout} koin! (${g.result||''})` : 'Belum menang. Coba lagi.');
+}
+$('btnPokerDeal').onclick = async () => {
+  try{ const d = await api('/api/game/poker/deal',{method:'POST',body:{bet:Number($('pokerBet').value)}});
+    setMe(d.user); renderPoker(d.game); }catch(e){ banner(e.message); }
+};
+$('btnPokerDraw').onclick = async () => {
+  try{ const d = await api('/api/game/poker/draw',{method:'POST',body:{held:pokerHeld}});
+    setMe(d.user); renderPoker(d.game); }catch(e){ banner(e.message); }
+};
+function renderBj(g){
+  $('bjDealer').innerHTML = g.dealerCards.map(c=>cardHtml(c)).join('');
+  $('bjPlayer').innerHTML = g.playerCards.map(c=>cardHtml(c)).join('');
+  $('bjInfo').textContent = g.status==='playing'
+    ? `Kartumu ${g.playerValue}, dealer ${g.dealerValue}. Taruhan ${g.bet}.`
+    : `Selesai: ${g.result||''}${g.payout?` — menang ${g.payout} koin`:''}. Kartumu ${g.playerValue}, dealer ${g.dealerValue}.`;
+}
+async function bj(path, body){
+  try{ const d = await api(path,{method:'POST',body:body||{}}); setMe(d.user); renderBj(d.game); }
+  catch(e){ banner(e.message); }
+}
+$('btnBjDeal').onclick = () => bj('/api/game/blackjack/deal',{bet:Number($('bjBet').value)});
+$('btnBjHit').onclick = () => bj('/api/game/blackjack/hit');
+$('btnBjStand').onclick = () => bj('/api/game/blackjack/stand');
+$('btnBjDouble').onclick = () => bj('/api/game/blackjack/double');
+
+// ---------- Profil ----------
+async function loadProfile(){
+  try{
+    const d = await api('/api/me'); setMe(d.user);
+    $('profName').textContent = d.user.displayName + ' (@' + d.user.username + ')';
+    $('profMeta').textContent = `Level ${d.user.level} · ${Number(d.user.coins).toLocaleString('id-ID')} koin · ${d.user.role}`;
+    $('profDisplay').value = d.user.displayName||'';
+    $('profStatus').value = d.user.status||'';
+    $('profBio').value = d.user.bio||'';
+    $('profCity').value = d.user.city||'';
+    const g = await api('/api/gifts/received?limit=20').catch(()=>({gifts:[]}));
+    $('receivedGifts').innerHTML = (g.gifts||[]).length
+      ? g.gifts.map(x=>{const gf=x.gift||{};return `<div>${gf.icon?`<img src="assets/gifts/giftpack_${String(gf.icon).padStart(2,'0')}.png" width="28" style="vertical-align:middle">`:esc(gf.emoji||'🎁')} <b>${esc(gf.name||'Gift')}</b> dari ${esc(x.from?.username||'-')}</div>`}).join('')
+      : 'Belum ada gift diterima.';
+  }catch(e){ banner(e.message); }
+}
+$('btnSaveProfile').onclick = async () => {
+  try{
+    const d = await api('/api/me',{method:'PATCH',body:{
+      displayName:$('profDisplay').value.trim(), status:$('profStatus').value.trim(),
+      bio:$('profBio').value.trim(), city:$('profCity').value.trim()}});
+    setMe(d.user); banner('Profil tersimpan.', true); loadProfile();
+  }catch(e){ banner(e.message); }
+};
+
+$('btnChangePassword').onclick = async () => {
+  const newPassword = $('newPassword').value;
+  const confirmPassword = $('confirmPassword').value;
+  if(newPassword.length < 6){ banner('Sandi baru minimal 6 karakter.'); return; }
+  if(newPassword !== confirmPassword){ banner('Ulangi sandi baru tidak sama.'); return; }
+  try{
+    await api('/api/me/password',{method:'POST',body:{newPassword}});
+    $('newPassword').value = ''; $('confirmPassword').value = '';
+    banner('Sandi berhasil diganti.', true);
+  }catch(e){ banner(e.message); }
+};
+
+// ---------- Start ----------
+function enterApp(user){
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  setMe(user); connectWs(); loadRooms(); loadConversations();
+}
+if(token){
+  api('/api/me').then(d=>enterApp(d.user)).catch(()=>{ token=''; localStorage.removeItem('miggy_token'); });
+}
+</script>
+</body>
+</html>
