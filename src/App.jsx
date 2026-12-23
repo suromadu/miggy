@@ -1,0 +1,805 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { API, WS, IMAGE_COST, api, apiBinary, downscaleToJpeg, getToken, imageObjectUrl, setToken } from './api.js';
+
+const fmt = (n) => Number(n || 0).toLocaleString('id-ID');
+const giftIcon = (icon) => `/assets/gifts/giftpack_${String(icon).padStart(2, '0')}.png`;
+
+// ---------- Notifikasi browser ----------
+// Berfungsi selama tab terbuka (termasuk tab tersembunyi). Push saat
+// tab tertutup butuh web-push/VAPID di server — belum ada di backend.
+async function notify(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!document.hidden) return; // tab terlihat: toast saja cukup
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) await reg.showNotification(title, { body, icon: '/assets/icon-192.png', badge: '/assets/icon-192.png' });
+    else new Notification(title, { body, icon: '/assets/icon-192.png' });
+  } catch { /* abaikan */ }
+}
+
+function MsgImage({ imageUrl }) {
+  const [src, setSrc] = useState(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    imageObjectUrl(imageUrl).then((u) => alive && setSrc(u)).catch(() => alive && setErr(true));
+    return () => { alive = false; };
+  }, [imageUrl]);
+  if (err) return <span className="mut">[gambar tidak bisa dimuat]</span>;
+  if (!src) return <span className="mut">[memuat gambar…]</span>;
+  return <img className="photo" src={src} alt="Gambar terkirim" />;
+}
+
+function Msg({ m }) {
+  if (m.kind === 'system') return <div className="msg sys">{m.body}</div>;
+  return (
+    <div className="msg">
+      <span className="u">{m.from}</span>{' '}
+      {m.fromLevel != null && m.fromLevel !== '' && <span className="lvl">{m.fromLevel}</span>}
+      {m.body ? <>: {m.body}</> : null}
+      {m.imageUrl && <MsgImage imageUrl={m.imageUrl} />}
+    </div>
+  );
+}
+
+// ---------- Kamera ----------
+function CameraModal({ onCapture, onClose }) {
+  const videoRef = useRef(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let stream;
+    navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+      .then((s) => { stream = s; if (videoRef.current) videoRef.current.srcObject = s; })
+      .catch(() => setErr('Kamera tidak bisa dibuka. Periksa izin kamera di browser, atau pakai tombol pilih file.'));
+    return () => stream?.getTracks().forEach((t) => t.stop());
+  }, []);
+  const shoot = () => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+    canvas.getContext('2d').drawImage(v, 0, 0);
+    canvas.toBlob((blob) => blob && onCapture(blob), 'image/jpeg', 0.9);
+  };
+  return (
+    <div className="camwrap">
+      {err ? <div className="err">{err}</div> : <video ref={videoRef} autoPlay playsInline muted />}
+      <div className="row">
+        <button className="btn" onClick={shoot} disabled={!!err}>📸 Ambil Foto</button>
+        <button className="ghost" onClick={onClose}>Batal</button>
+      </div>
+    </div>
+  );
+}
+
+// Tombol kamera + pilih file; onImage(blob) menerima JPEG hasil kecilkan.
+function ImageButtons({ onImage, maxDim = 1280 }) {
+  const fileRef = useRef(null);
+  const [cam, setCam] = useState(false);
+  const handle = async (blob) => {
+    setCam(false);
+    if (!blob) return;
+    try { onImage(await downscaleToJpeg(blob, maxDim)); }
+    catch (e) { alert(e.message); }
+  };
+  return (
+    <>
+      <button type="button" className="ghost iconbtn" title="Ambil foto dari kamera" onClick={() => setCam(true)}>📷</button>
+      <button type="button" className="ghost iconbtn" title="Pilih gambar dari file" onClick={() => fileRef.current?.click()}>🖼️</button>
+      <input ref={fileRef} type="file" accept="image/*" className="hidden"
+        onChange={(e) => { handle(e.target.files?.[0]); e.target.value = ''; }} />
+      {cam && <CameraModal onCapture={handle} onClose={() => setCam(false)} />}
+    </>
+  );
+}
+
+const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
+function PlayCard({ code, held, onClick }) {
+  if (!code) return <span className="playcard">🂠</span>;
+  const rank = code.slice(0, -1), suit = code.slice(-1);
+  const red = suit === 'H' || suit === 'D';
+  return (
+    <span className={`playcard ${red ? 'red' : ''} ${held ? 'hold' : ''}`}
+      onClick={onClick} style={onClick ? { cursor: 'pointer' } : undefined}>
+      {rank}{SUIT[suit] || suit}{held && <small>HOLD</small>}
+    </span>
+  );
+}
+
+export default function App() {
+  const [me, setMe] = useState(null);
+  const [tab, setTab] = useState('room');
+  const [bannerState, setBannerState] = useState(null);
+  const [toastState, setToastState] = useState(null);
+  const [online, setOnline] = useState([]);
+  const [notifPerm, setNotifPerm] = useState(
+    'Notification' in window ? Notification.permission : 'unsupported');
+
+  // Room
+  const [rooms, setRooms] = useState([]);
+  const [currentRoom, setCurrentRoom] = useState(null);
+  const [chatMsgs, setChatMsgs] = useState([]);
+  const [chatInput, setChatInput] = useState('');
+  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomTopic, setNewRoomTopic] = useState('');
+
+  // PM
+  const [pmUser, setPmUser] = useState(null);
+  const [pmMsgs, setPmMsgs] = useState([]);
+  const [pmInput, setPmInput] = useState('');
+  const [pmTo, setPmTo] = useState('');
+  const [convs, setConvs] = useState([]);
+  const [unreadPm, setUnreadPm] = useState(() => new Set());
+
+  // Gift / shop / game / profile
+  const [gifts, setGifts] = useState([]);
+  const [selectedGift, setSelectedGift] = useState(null);
+  const [giftTo, setGiftTo] = useState('');
+  const [giftMsg, setGiftMsg] = useState('');
+  const [shop, setShop] = useState(null);
+  const [pkgId, setPkgId] = useState('');
+  const [pendingReq, setPendingReq] = useState(null);
+  const [voucher, setVoucher] = useState('');
+  const [poker, setPoker] = useState(null);
+  const [pokerHeld, setPokerHeld] = useState([false, false, false, false, false]);
+  const [pokerBet, setPokerBet] = useState(50);
+  const [bj, setBj] = useState(null);
+  const [bjBet, setBjBet] = useState(50);
+  const [profile, setProfile] = useState(null);
+  const [received, setReceived] = useState([]);
+  const [newPass, setNewPass] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
+
+  const wsRef = useRef(null);
+  const stateRef = useRef({});
+  stateRef.current = { tab, pmUser, currentRoom };
+  const chatLogRef = useRef(null);
+  const pmLogRef = useRef(null);
+
+  const banner = useCallback((text, ok = false) => setBannerState(text ? { text, ok } : null), []);
+  const toast = useCallback((text, onClick) => {
+    setToastState({ text, onClick, key: Date.now() });
+    setTimeout(() => setToastState((t) => (t && t.text === text ? null : t)), onClick ? 8000 : 3500);
+  }, []);
+
+  useEffect(() => { chatLogRef.current?.scrollTo(0, chatLogRef.current.scrollHeight); }, [chatMsgs]);
+  useEffect(() => { pmLogRef.current?.scrollTo(0, pmLogRef.current.scrollHeight); }, [pmMsgs]);
+
+  const loadRooms = useCallback(async () => {
+    try { setRooms((await api('/api/rooms')).rooms || []); } catch (e) { banner(e.message); }
+  }, [banner]);
+
+  const loadConversations = useCallback(async () => {
+    if (!getToken()) return;
+    try { setConvs((await api('/api/pm/conversations')).conversations || []); }
+    catch { /* server lama: daftar online tetap jalan */ }
+  }, []);
+
+  const openPm = useCallback(async (username) => {
+    setPmUser(username);
+    setPmTo(username);
+    setTab('pm');
+    setUnreadPm((s) => { const n = new Set(s); n.delete(username); return n; });
+    try {
+      const d = await api('/api/pm/' + encodeURIComponent(username) + '/messages');
+      setPmMsgs(d.messages || []);
+      loadConversations();
+    } catch (e) { banner(e.message); }
+  }, [banner, loadConversations]);
+
+  const appendPm = useCallback((m) => {
+    setPmMsgs((list) => (m.id && list.some((x) => x.id === m.id) ? list : [...list, m]));
+  }, []);
+
+  // ---------- WebSocket ----------
+  const connectWs = useCallback(() => {
+    const ws = new WebSocket(WS);
+    wsRef.current = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: getToken() }));
+    ws.onclose = () => { if (getToken()) setTimeout(connectWs, 3000); };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      const st = stateRef.current;
+      if (m.type === 'welcome') { setMe(m.user); setOnline(m.online || []); }
+      else if (m.type === 'presence') setOnline(m.online || []);
+      else if (m.type === 'room_joined') { setCurrentRoom(m.room); setChatMsgs(m.messages || []); }
+      else if (m.type === 'room_message') {
+        if (st.currentRoom && m.message.roomId === st.currentRoom.id)
+          setChatMsgs((list) => [...list, m.message]);
+      } else if (m.type === 'pm') {
+        const from = m.message.fromUsername || m.message.from;
+        if (st.pmUser === from && st.tab === 'pm') appendPm(m.message);
+        else {
+          setUnreadPm((s) => new Set(s).add(from));
+          toast(`✉️ PM dari ${from} — tap untuk membuka`, () => openPm(from));
+          notify('Miggy — PM baru', `PM dari ${from}: ${m.message.body || '[gambar]'}`);
+        }
+        loadConversations();
+      } else if (m.type === 'pm_sent') {
+        if (m.message.to && st.pmUser === m.message.to) appendPm(m.message);
+        loadConversations();
+      } else if (m.type === 'gift_received') {
+        const from = m.send?.from?.username || 'seseorang';
+        toast('🎁 Gift masuk dari ' + from);
+        notify('Miggy — Gift masuk', 'Gift masuk dari ' + from);
+      } else if (m.type === 'coin_purchase_request') {
+        const from = m.request?.username || 'user';
+        toast('🪙 Permintaan beli koin dari ' + from);
+        notify('Miggy — Permintaan beli koin', 'Permintaan beli koin dari ' + from);
+      } else if (m.type === 'coin_purchase_request_status') {
+        toast('Permintaan beli: ' + m.request.status);
+        notify('Miggy — Permintaan beli', 'Status permintaan beli: ' + m.request.status);
+      } else if (m.type === 'command_result' || m.type === 'gift_result') toast(m.text);
+      else if (m.type === 'xp_update' || m.type === 'coins_changed') setMe(m.user);
+      else if (m.type === 'error') banner(m.message);
+    };
+  }, [appendPm, banner, loadConversations, openPm, toast]);
+
+  const wsSend = (o) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(o));
+  };
+
+  const enterApp = useCallback((user) => {
+    setMe(user);
+    connectWs();
+    loadRooms();
+    loadConversations();
+  }, [connectWs, loadConversations, loadRooms]);
+
+  useEffect(() => {
+    if (getToken()) {
+      api('/api/me').then((d) => enterApp(d.user)).catch(() => setToken(''));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---------- Loader per tab ----------
+  const loadGifts = useCallback(async () => {
+    try { setGifts((await api('/api/gifts?limit=50')).gifts || []); } catch (e) { banner(e.message); }
+  }, [banner]);
+  const loadShop = useCallback(async () => {
+    try {
+      const d = await api('/api/shop');
+      setShop(d);
+      if (d.packages?.length) setPkgId((cur) => cur || d.packages[0].id);
+      const r = await api('/api/shop/purchase-requests').catch(() => ({ requests: [] }));
+      setPendingReq((r.requests || []).find((x) => x.status === 'pending') || null);
+    } catch (e) { banner(e.message); }
+  }, [banner]);
+  const loadGame = useCallback(async () => {
+    try {
+      const d = await api('/api/game/state');
+      setMe(d.user);
+      if (d.poker.activeGame) { setPoker(d.poker.activeGame); setPokerHeld(d.poker.activeGame.held || pokerHeld); }
+      if (d.blackjack.activeGame) setBj(d.blackjack.activeGame);
+    } catch (e) { banner(e.message); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [banner]);
+  const loadProfile = useCallback(async () => {
+    try {
+      const d = await api('/api/me');
+      setMe(d.user);
+      setProfile({ ...d.user });
+      const g = await api('/api/gifts/received?limit=20').catch(() => ({ gifts: [] }));
+      setReceived(g.gifts || []);
+    } catch (e) { banner(e.message); }
+  }, [banner]);
+
+  const gotoTab = (t) => {
+    setTab(t);
+    if (t === 'room') loadRooms();
+    if (t === 'pm') loadConversations();
+    if (t === 'gift') loadGifts();
+    if (t === 'shop') loadShop();
+    if (t === 'game') loadGame();
+    if (t === 'profile') loadProfile();
+  };
+
+  // ---------- Auth ----------
+  const [username, setUsername] = useState(localStorage.getItem('miggy_saved_id') || '');
+  const [password, setPassword] = useState('');
+  const [loginErr, setLoginErr] = useState('');
+  const auth = async (path) => {
+    setLoginErr('');
+    try {
+      const d = await api(path, { method: 'POST', body: { username: username.trim(), password } });
+      setToken(d.token);
+      localStorage.setItem('miggy_saved_id', d.user.username);
+      enterApp(d.user);
+    } catch (e) { setLoginErr(e.message); }
+  };
+  const logout = () => {
+    setToken('');
+    setMe(null);
+    setUnreadPm(new Set());
+    wsRef.current?.close();
+    setUsername(localStorage.getItem('miggy_saved_id') || '');
+  };
+
+  const askNotif = async () => {
+    if (!('Notification' in window)) return;
+    const perm = await Notification.requestPermission();
+    setNotifPerm(perm);
+    if (perm === 'granted') toast('🔔 Notifikasi aktif.');
+    else if (perm === 'denied') banner('Notifikasi diblokir browser. Aktifkan lewat pengaturan situs di browser.');
+  };
+
+  // ---------- Kirim gambar (20 koin) ----------
+  const sendImage = async ({ blob, width, height }, target) => {
+    try {
+      const qs = target.roomId ? `?roomId=${target.roomId}` : `?to=${encodeURIComponent(target.to)}`;
+      const d = await apiBinary('/api/images' + qs, blob, {
+        'X-Image-Width': String(width), 'X-Image-Height': String(height),
+      });
+      setMe(d.user);
+      // Room: pesan datang via WS broadcast. PM: pm_sent ke semua socket.
+      toast(`🖼️ Gambar terkirim (${IMAGE_COST} koin).`);
+    } catch (e) { banner(e.message); }
+  };
+
+  if (!me) {
+    return (
+      <section id="login">
+        <img className="logo" src="/assets/logo.png" alt="Logo Miggy" />
+        <h1>Miggy</h1>
+        <p className="mut" style={{ textAlign: 'center' }}>
+          Chat room, PM, gift &amp; game koin.<br />Akun sama dengan aplikasi Android.
+        </p>
+        {loginErr && <div className="err">{loginErr}</div>}
+        <label>ID / Username</label>
+        <input value={username} onChange={(e) => setUsername(e.target.value)}
+          autoComplete="username" placeholder="3-20 karakter" />
+        <label>Password</label>
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password" placeholder="Minimal 6 karakter"
+          onKeyDown={(e) => e.key === 'Enter' && auth('/api/login')} />
+        {localStorage.getItem('miggy_saved_id') && (
+          <p className="mut">ID terakhir tersimpan di browser ini. Password tidak disimpan.</p>
+        )}
+        <div className="row">
+          <button className="btn" onClick={() => auth('/api/login')}>Masuk</button>
+          <button className="btn2" onClick={() => auth('/api/register')}>Daftar</button>
+        </div>
+        <p className="mut" style={{ textAlign: 'center', marginTop: 16 }}>
+          Belum punya aplikasi?{' '}
+          <a href="https://github.com/suromadu/miggy/releases" target="_blank" rel="noopener">
+            Download Miggy Android
+          </a>
+        </p>
+      </section>
+    );
+  }
+
+  const chip = (u) => (
+    <span key={u.username} className="chip" onClick={() => openPm(u.username)}>
+      {u.username} <span className="lvl">{u.level}</span>
+    </span>
+  );
+
+  return (
+    <section>
+      <header>
+        <img src="/assets/logo.png" alt="" />
+        <b>Miggy</b>
+        <div className="me">
+          {me.username} · Lv {me.level}<br />🪙 {fmt(me.coins)} koin
+        </div>
+        {notifPerm === 'default' && (
+          <button className="ghost" onClick={askNotif} title="Aktifkan notifikasi browser">🔔</button>
+        )}
+        <button className="ghost" onClick={logout}>Keluar akun</button>
+      </header>
+      <nav>
+        {[['room', 'ROOM'], ['pm', 'PM'], ['gift', 'GIFT'], ['shop', 'TOKO KOIN'], ['game', 'GAME'], ['profile', 'PROFIL']]
+          .map(([t, label]) => (
+            <button key={t} className={tab === t ? 'on' : ''} onClick={() => gotoTab(t)}>
+              {label}
+              {t === 'pm' && unreadPm.size > 0 && <span className="badge">{unreadPm.size}</span>}
+            </button>
+          ))}
+      </nav>
+      <main>
+        {bannerState && <div className={bannerState.ok ? 'ok' : 'err'}>{bannerState.text}</div>}
+
+        {tab === 'room' && !currentRoom && (
+          <div>
+            <div className="band">👥 Online ({online.length}) — tap nama untuk PM</div>
+            <div className="chips">
+              {online.length ? online.map(chip) : <span className="mut">Belum ada yang online.</span>}
+            </div>
+            <div className="band">💬 Daftar Room</div>
+            {rooms.length ? rooms.map((r) => (
+              <div key={r.id} className="room" onClick={() => {
+                let password;
+                if (r.locked) password = prompt('Password room ' + r.name) || '';
+                wsSend({ type: 'join_room', roomId: r.id, ...(password ? { password } : {}) });
+              }}>
+                <b>{r.category === 'official' ? '⭐ ' : ''}{r.name}{r.locked ? ' 🔒' : ''}
+                  <br /><span className="mut">{r.topic || ''}</span></b>
+                <span className="cap">({r.onlineMembers}/{r.capacity})</span>
+              </div>
+            )) : <p className="mut">Belum ada room.</p>}
+            <div className="card">
+              <b>Buat room</b>
+              <label>Nama room</label>
+              <input value={newRoomName} onChange={(e) => setNewRoomName(e.target.value)} placeholder="3-30 karakter" />
+              <label>Topik</label>
+              <input value={newRoomTopic} onChange={(e) => setNewRoomTopic(e.target.value)} placeholder="Topik room" />
+              <p><button className="btn2" onClick={async () => {
+                try {
+                  await api('/api/rooms', { method: 'POST', body: { name: newRoomName.trim(), topic: newRoomTopic.trim(), capacity: 60 } });
+                  setNewRoomName(''); setNewRoomTopic(''); loadRooms(); toast('Room dibuat.');
+                } catch (e) { banner(e.message); }
+              }}>Buat Room</button></p>
+            </div>
+          </div>
+        )}
+
+        {tab === 'room' && currentRoom && (
+          <div>
+            <div className="row" style={{ alignItems: 'center' }}>
+              <button className="ghost" style={{ flex: '0 0 auto' }} onClick={() => {
+                wsSend({ type: 'leave_room', roomId: currentRoom.id });
+                setCurrentRoom(null); loadRooms();
+              }}>← Room</button>
+              <b style={{ flex: 1 }}>{currentRoom.name}</b>
+            </div>
+            <p className="mut">{currentRoom.topic || ''}</p>
+            <div className="chatlog" ref={chatLogRef}>
+              {chatMsgs.map((m, i) => <Msg key={m.id || i} m={m} />)}
+            </div>
+            <div className="sendrow">
+              <ImageButtons onImage={(img) => sendImage(img, { roomId: currentRoom.id })} />
+              <input value={chatInput} onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Tulis pesan… (/me, /roll, /gift)"
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  const body = chatInput.trim(); if (!body) return;
+                  wsSend({ type: 'room_message', roomId: currentRoom.id, body });
+                  setChatInput('');
+                }} />
+              <button className="btn" onClick={() => {
+                const body = chatInput.trim(); if (!body) return;
+                wsSend({ type: 'room_message', roomId: currentRoom.id, body });
+                setChatInput('');
+              }}>Kirim</button>
+            </div>
+            <p className="mut">Kirim gambar dari kamera/file: {IMAGE_COST} koin per gambar.</p>
+          </div>
+        )}
+
+        {tab === 'pm' && (
+          <div>
+            <div className="band">✉️ Pesan Pribadi</div>
+            <div className="sendrow" style={{ margin: '0 0 10px' }}>
+              <input value={pmTo} onChange={(e) => setPmTo(e.target.value)} placeholder="ID tujuan" />
+              <button className="btn2" onClick={() => pmTo.trim() && openPm(pmTo.trim())}>Buka PM</button>
+            </div>
+            <div className="band">🕘 Percakapan terakhir</div>
+            {convs.length ? convs.map((c) => (
+              <div key={c.username} className="conv" onClick={() => openPm(c.username)}>
+                <b>
+                  {c.online && <span className="dot">● </span>}{c.username}
+                  {unreadPm.has(c.username) && <span className="badge">baru</span>}
+                  <br /><span className="last">{c.lastFromMe ? 'Kamu: ' : ''}{String(c.lastBody || '').slice(0, 60)}</span>
+                </b>
+                <span className="mut">
+                  {c.lastAt ? new Date(c.lastAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''}
+                </span>
+              </div>
+            )) : <p className="mut">Belum ada percakapan.</p>}
+            <div className="band">👥 Online</div>
+            <div className="chips">{online.filter((u) => u.username !== me.username).map(chip)}</div>
+            {pmUser && (
+              <div>
+                <p><b>PM dengan {pmUser}</b></p>
+                <div className="chatlog" ref={pmLogRef}>
+                  {pmMsgs.map((m, i) => <Msg key={m.id || i} m={m} />)}
+                </div>
+                <div className="sendrow">
+                  <ImageButtons onImage={(img) => sendImage(img, { to: pmUser })} />
+                  <input value={pmInput} onChange={(e) => setPmInput(e.target.value)}
+                    placeholder="Tulis PM…"
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      const body = pmInput.trim(); if (!body) return;
+                      wsSend({ type: 'pm', to: pmUser, body }); setPmInput('');
+                    }} />
+                  <button className="btn" onClick={() => {
+                    const body = pmInput.trim(); if (!body) return;
+                    wsSend({ type: 'pm', to: pmUser, body }); setPmInput('');
+                  }}>Kirim</button>
+                </div>
+                <p className="mut">Kirim gambar dari kamera/file: {IMAGE_COST} koin per gambar.</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'gift' && (
+          <div>
+            <div className="band">🎁 Kirim Gift</div>
+            <label>Kirim ke ID</label>
+            <input value={giftTo} onChange={(e) => setGiftTo(e.target.value)} placeholder="ID penerima" />
+            <label>Pesan (opsional)</label>
+            <input value={giftMsg} onChange={(e) => setGiftMsg(e.target.value)} placeholder="Pesan untuk penerima" />
+            <p className="mut">
+              {selectedGift ? `Terpilih: ${selectedGift.name} — ${selectedGift.price} koin` : 'Pilih gift di bawah.'}
+            </p>
+            <p><button className="btn" onClick={async () => {
+              if (!selectedGift) return banner('Pilih gift dulu.');
+              const to = giftTo.trim(); if (!to) return banner('Isi ID penerima dulu.');
+              try {
+                const d = await api('/api/gifts/send', {
+                  method: 'POST',
+                  body: { giftId: selectedGift.id, to, message: giftMsg.trim() || undefined },
+                });
+                setMe(d.user);
+                banner(`Gift ${selectedGift.name} terkirim ke ${to}.`, true);
+              } catch (e) { banner(e.message); }
+            }}>Kirim Gift</button></p>
+            <div className="grid">
+              {gifts.map((g) => (
+                <div key={g.id} className={`gift ${selectedGift?.id === g.id ? 'sel' : ''}`}
+                  onClick={() => setSelectedGift(g)}>
+                  {g.icon
+                    ? <img src={giftIcon(g.icon)} alt="" />
+                    : <div style={{ fontSize: 40 }}>{g.emoji || '🎁'}</div>}
+                  <div><b>{g.name}</b></div>
+                  <div className="mut">🪙 {g.price}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === 'shop' && shop && (
+          <div>
+            <div className="card">
+              <div className="mut">Saldo saya</div>
+              <h2 style={{ margin: '4px 0' }}>{fmt(shop.balance)} koin</h2>
+              <button className="ghost" disabled={shop.dailyBonus.claimedToday} onClick={async () => {
+                try {
+                  const d = await api('/api/shop/daily', { method: 'POST', body: {} });
+                  setMe(d.user); loadShop(); toast('+' + d.amount + ' koin');
+                } catch (e) { banner(e.message); }
+              }}>
+                {shop.dailyBonus.claimedToday
+                  ? 'Bonus hari ini sudah diklaim'
+                  : `🎁 Klaim bonus harian +${shop.dailyBonus.amount}`}
+              </button>
+            </div>
+            <div className="band">🪙 Paket Koin</div>
+            <div className="card">
+              <label>Pilih paket</label>
+              <select value={pkgId} onChange={(e) => setPkgId(e.target.value)}>
+                {shop.packages.map((p) => (
+                  <option key={p.id} value={p.id}>🪙 {fmt(p.coins)} koin · {p.priceLabel}</option>
+                ))}
+              </select>
+              <p><button className="btn" onClick={async () => {
+                try {
+                  await api('/api/shop/purchase-requests', { method: 'POST', body: { packageId: pkgId } });
+                  banner('Permintaan terkirim. Admin akan menghubungimu untuk pembayaran dan kode voucher.', true);
+                  loadShop();
+                } catch (e) { banner(e.message); }
+              }}>Minta Beli via Admin</button></p>
+              <p className="mut">Pilih paket, kirim permintaan, lalu admin menghubungimu untuk pembayaran dan kode voucher.</p>
+              {pendingReq && (
+                <div className="ok">
+                  Permintaan beli {fmt(pendingReq.coins)} koin ({pendingReq.priceLabel}) menunggu admin.
+                </div>
+              )}
+            </div>
+            <div className="band">🎟️ Tukar Voucher</div>
+            <div className="card">
+              <label>Kode voucher</label>
+              <div className="sendrow" style={{ margin: 0 }}>
+                <input value={voucher} onChange={(e) => setVoucher(e.target.value)} placeholder="MIGGY-XXXX-XXXX" />
+                <button className="btn2" onClick={async () => {
+                  try {
+                    const d = await api('/api/shop/redeem', { method: 'POST', body: { code: voucher.trim() } });
+                    setMe(d.user); setVoucher('');
+                    banner('Voucher berhasil ditukar jadi koin.', true); loadShop();
+                  } catch (e) { banner(e.message); }
+                }}>Tukar</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'game' && (
+          <div>
+            <div className="band">♠️ Poker — Jacks or Better</div>
+            <div className="card">
+              <div>
+                {poker?.cards?.map((c, i) => (
+                  <PlayCard key={i} code={c} held={pokerHeld[i]}
+                    onClick={poker.status === 'playing' ? () => {
+                      const next = [...pokerHeld]; next[i] = !next[i]; setPokerHeld(next);
+                    } : undefined} />
+                ))}
+              </div>
+              <p className="mut">
+                {!poker && 'Taruhan 10–500 koin. Deal 5 kartu, tap kartu untuk HOLD, lalu Draw.'}
+                {poker?.status === 'playing' && `Taruhan ${poker.bet} koin. Tap kartu untuk HOLD, lalu Draw.`}
+                {poker && poker.status !== 'playing' &&
+                  (poker.payout > 0 ? `Menang ${poker.payout} koin! (${poker.result || ''})` : 'Belum menang. Coba lagi.')}
+              </p>
+              <div className="sendrow" style={{ margin: 0 }}>
+                <input type="number" value={pokerBet} min="10" max="500"
+                  onChange={(e) => setPokerBet(e.target.value)} />
+                {poker?.status !== 'playing' && (
+                  <button className="btn" onClick={async () => {
+                    try {
+                      const d = await api('/api/game/poker/deal', { method: 'POST', body: { bet: Number(pokerBet) } });
+                      setMe(d.user); setPoker(d.game);
+                      setPokerHeld(d.game.held || [false, false, false, false, false]);
+                    } catch (e) { banner(e.message); }
+                  }}>Deal</button>
+                )}
+                {poker?.status === 'playing' && (
+                  <button className="btn2" onClick={async () => {
+                    try {
+                      const d = await api('/api/game/poker/draw', { method: 'POST', body: { held: pokerHeld } });
+                      setMe(d.user); setPoker(d.game);
+                    } catch (e) { banner(e.message); }
+                  }}>Draw</button>
+                )}
+              </div>
+              <p className="mut">Pair J+ 1x · Two Pair 2x · Three of a Kind 3x · Straight 4x · Flush 6x · Full House 9x · Four of a Kind 25x · Straight Flush 50x · Royal Flush 250x</p>
+            </div>
+            <div className="band">🃏 Blackjack</div>
+            <div className="card">
+              <p className="mut" style={{ margin: 0 }}>Dealer</p>
+              <div>{bj?.dealerCards?.map((c, i) => <PlayCard key={i} code={c} />)}</div>
+              <p className="mut" style={{ margin: '6px 0 0' }}>Kamu</p>
+              <div>{bj?.playerCards?.map((c, i) => <PlayCard key={i} code={c} />)}</div>
+              <p className="mut">
+                {!bj && 'Taruhan 10–500 koin.'}
+                {bj?.status === 'playing' && `Kartumu ${bj.playerValue}, dealer ${bj.dealerValue}. Taruhan ${bj.bet}.`}
+                {bj && bj.status !== 'playing' &&
+                  `Selesai: ${bj.result || ''}${bj.payout ? ` — menang ${bj.payout} koin` : ''}. Kartumu ${bj.playerValue}, dealer ${bj.dealerValue}.`}
+              </p>
+              <div className="sendrow" style={{ margin: 0 }}>
+                <input type="number" value={bjBet} min="10" max="500"
+                  onChange={(e) => setBjBet(e.target.value)} />
+                <button className="btn" onClick={async () => {
+                  try {
+                    const d = await api('/api/game/blackjack/deal', { method: 'POST', body: { bet: Number(bjBet) } });
+                    setMe(d.user); setBj(d.game);
+                  } catch (e) { banner(e.message); }
+                }}>Deal</button>
+              </div>
+              <div className="row" style={{ marginTop: 8 }}>
+                {[['Hit', '/api/game/blackjack/hit'], ['Stand', '/api/game/blackjack/stand'],
+                  ['Double', '/api/game/blackjack/double']].map(([label, path]) => (
+                  <button key={label} className={label === 'Double' ? 'ghost' : 'btn2'} onClick={async () => {
+                    try {
+                      const d = await api(path, { method: 'POST', body: {} });
+                      setMe(d.user); setBj(d.game);
+                    } catch (e) { banner(e.message); }
+                  }}>{label}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'profile' && profile && (
+          <div>
+            <div className="card">
+              {profile.avatarUrl
+                ? <img className="avatar" src={API + profile.avatarUrl} alt="Foto profil" />
+                : <img className="avatar" src="/assets/logo.png" alt="Foto profil" />}
+              <div className="row" style={{ maxWidth: 320, marginTop: 10 }}>
+                <ImageButtons maxDim={512} onImage={async ({ blob }) => {
+                  try {
+                    const d = await apiBinary('/api/me/avatar', blob);
+                    setMe(d.user); setProfile({ ...d.user });
+                    banner('Foto profil tersimpan.', true);
+                  } catch (e) { banner(e.message); }
+                }} />
+                {profile.avatarUrl && (
+                  <button className="ghost" onClick={async () => {
+                    try {
+                      const d = await api('/api/me/avatar', { method: 'DELETE' });
+                      setMe(d.user); setProfile({ ...d.user });
+                      banner('Foto profil dihapus.', true);
+                    } catch (e) { banner(e.message); }
+                  }}>Hapus foto</button>
+                )}
+              </div>
+              <p className="mut">📷 ambil dari kamera, 🖼️ pilih dari file. Foto profil gratis.</p>
+              <h2 style={{ margin: 0 }}>{profile.displayName} (@{profile.username})</h2>
+              <p className="mut">Level {profile.level} · {fmt(profile.coins)} koin · {profile.role}</p>
+              <label>Nama tampilan</label>
+              <input value={profile.displayName || ''}
+                onChange={(e) => setProfile({ ...profile, displayName: e.target.value })} />
+              <label>Status</label>
+              <input value={profile.status || ''}
+                onChange={(e) => setProfile({ ...profile, status: e.target.value })} />
+              <label>Bio</label>
+              <textarea rows="3" value={profile.bio || ''}
+                onChange={(e) => setProfile({ ...profile, bio: e.target.value })} />
+              <label>Kota</label>
+              <input value={profile.city || ''}
+                onChange={(e) => setProfile({ ...profile, city: e.target.value })} />
+              <p><button className="btn" onClick={async () => {
+                try {
+                  const d = await api('/api/me', {
+                    method: 'PATCH',
+                    body: {
+                      displayName: (profile.displayName || '').trim(),
+                      status: (profile.status || '').trim(),
+                      bio: (profile.bio || '').trim(),
+                      city: (profile.city || '').trim(),
+                    },
+                  });
+                  setMe(d.user); banner('Profil tersimpan.', true); loadProfile();
+                } catch (e) { banner(e.message); }
+              }}>Simpan Profil</button></p>
+            </div>
+            <div className="band">🔔 Notifikasi</div>
+            <div className="card">
+              {notifPerm === 'granted' && <p className="mut" style={{ margin: 0 }}>
+                Notifikasi browser aktif. PM, gift, dan permintaan beli koin akan muncul
+                sebagai notifikasi saat tab Miggy tidak terlihat. (Tab tertutup total belum bisa —
+                itu butuh push server.)</p>}
+              {notifPerm === 'default' && <>
+                <p className="mut">Aktifkan supaya PM, gift, dan permintaan beli koin muncul
+                  sebagai notifikasi browser saat tab tidak terlihat.</p>
+                <button className="btn2" onClick={askNotif}>Aktifkan Notifikasi</button>
+              </>}
+              {notifPerm === 'denied' && <p className="mut" style={{ margin: 0 }}>
+                Notifikasi diblokir browser. Aktifkan lewat pengaturan situs (ikon gembok di
+                alamat browser) lalu muat ulang halaman.</p>}
+              {notifPerm === 'unsupported' && <p className="mut" style={{ margin: 0 }}>
+                Browser ini tidak mendukung notifikasi.</p>}
+            </div>
+            <div className="band">🔑 Ganti Sandi</div>
+            <div className="card">
+              <p className="mut">Isi sandi baru (minimal 6 karakter). Sandi lama tidak perlu diisi karena kamu sedang login. Sandi baru langsung berlaku untuk login berikutnya di web dan aplikasi.</p>
+              <label>Sandi baru</label>
+              <input type="password" autoComplete="new-password" value={newPass}
+                onChange={(e) => setNewPass(e.target.value)} />
+              <label>Ulangi sandi baru</label>
+              <input type="password" autoComplete="new-password" value={confirmPass}
+                onChange={(e) => setConfirmPass(e.target.value)} />
+              <p><button className="btn" onClick={async () => {
+                if (newPass.length < 6) return banner('Sandi baru minimal 6 karakter.');
+                if (newPass !== confirmPass) return banner('Ulangi sandi baru tidak sama.');
+                try {
+                  await api('/api/me/password', { method: 'POST', body: { newPassword: newPass } });
+                  setNewPass(''); setConfirmPass('');
+                  banner('Sandi berhasil diganti.', true);
+                } catch (e) { banner(e.message); }
+              }}>Ganti Sandi</button></p>
+            </div>
+            <div className="band">🎁 Gift diterima</div>
+            <div className="mut">
+              {received.length ? received.map((x, i) => {
+                const gf = x.gift || {};
+                return (
+                  <div key={i}>
+                    {gf.icon
+                      ? <img src={giftIcon(gf.icon)} width="28" style={{ verticalAlign: 'middle' }} alt="" />
+                      : (gf.emoji || '🎁')}{' '}
+                    <b>{gf.name || 'Gift'}</b> dari {x.from?.username || '-'}
+                  </div>
+                );
+              }) : 'Belum ada gift diterima.'}
+            </div>
+          </div>
+        )}
+      </main>
+      {toastState && (
+        <div className="toast" style={toastState.onClick ? { cursor: 'pointer' } : undefined}
+          onClick={() => { toastState.onClick?.(); setToastState(null); }}>
+          {toastState.text}
+        </div>
+      )}
+    </section>
+  );
+}
