@@ -10,8 +10,16 @@ export function setToken(t) {
   else localStorage.removeItem('miggy_token');
 }
 
+async function friendlyFetch(url, init) {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new Error('Tidak bisa terhubung ke server Miggy. Cek koneksi lalu coba lagi.');
+  }
+}
+
 export async function api(path, opts = {}) {
-  const r = await fetch(API + path, {
+  const r = await friendlyFetch(API + path, {
     method: opts.method || 'GET',
     headers: {
       'Content-Type': 'application/json',
@@ -26,7 +34,7 @@ export async function api(path, opts = {}) {
 
 // Unggah biner mentah (avatar/gambar): body = Blob JPEG.
 export async function apiBinary(path, blob, extraHeaders = {}) {
-  const r = await fetch(API + path, {
+  const r = await friendlyFetch(API + path, {
     method: 'POST',
     headers: {
       'Content-Type': blob.type || 'image/jpeg',
@@ -45,7 +53,7 @@ const blobCache = new Map();
 export async function imageObjectUrl(imageUrl) {
   if (!imageUrl) return null;
   if (blobCache.has(imageUrl)) return blobCache.get(imageUrl);
-  const r = await fetch(API + imageUrl, {
+  const r = await friendlyFetch(API + imageUrl, {
     headers: token ? { Authorization: 'Bearer ' + token } : {},
   });
   if (!r.ok) throw new Error('Gambar tidak bisa dimuat');
