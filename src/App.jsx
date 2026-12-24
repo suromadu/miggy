@@ -145,6 +145,8 @@ export default function App() {
   const [pokerBet, setPokerBet] = useState(50);
   const [bj, setBj] = useState(null);
   const [bjBet, setBjBet] = useState(50);
+  const [lbBy, setLbBy] = useState('xp');
+  const [leaderboard, setLeaderboard] = useState([]);
   const [profile, setProfile] = useState(null);
   const [received, setReceived] = useState([]);
   const [newPass, setNewPass] = useState('');
@@ -267,7 +269,14 @@ export default function App() {
       setPendingReq((r.requests || []).find((x) => x.status === 'pending') || null);
     } catch (e) { banner(e.message); }
   }, [banner]);
-  const loadGame = useCallback(async () => {
+  const loadLeaderboard = useCallback(async (by) => {
+    try {
+      const d = await api('/api/leaderboard?by=' + by + '&limit=20');
+      setLeaderboard(d.entries || []);
+    } catch (e) { banner(e.message); }
+  }, [banner]);
+const loadGame = useCallback(async () => {
+    loadLeaderboard(lbBy);
     try {
       const d = await api('/api/game/state');
       setMe(d.user);
@@ -275,8 +284,8 @@ export default function App() {
       if (d.blackjack.activeGame) setBj(d.blackjack.activeGame);
     } catch (e) { banner(e.message); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [banner]);
-  const loadProfile = useCallback(async () => {
+  }, [banner, lbBy, loadLeaderboard]);
+const loadProfile = useCallback(async () => {
     try {
       const d = await api('/api/me');
       setMe(d.user);
@@ -683,6 +692,32 @@ export default function App() {
                   }}>{label}</button>
                 ))}
               </div>
+            </div>
+            <div className="band">🏆 Leaderboard</div>
+            <div className="card">
+              <div className="row" style={{ marginBottom: 8 }}>
+                <button className={lbBy === 'xp' ? 'btn' : 'ghost'}
+                  onClick={() => { setLbBy('xp'); loadLeaderboard('xp'); }}>⭐ XP / Level</button>
+                <button className={lbBy === 'coins' ? 'btn' : 'ghost'}
+                  onClick={() => { setLbBy('coins'); loadLeaderboard('coins'); }}>🪙 Koin</button>
+              </div>
+              {leaderboard.map((e) => (
+                <div key={e.username} className="conv" onClick={() => openPm(e.username)}>
+                  <b style={{ flex: '0 0 44px' }}>
+                    {e.rank === 1 ? '🥇' : e.rank === 2 ? '🥈' : e.rank === 3 ? '🥉' : '#' + e.rank}
+                  </b>
+                  <b style={{ flex: 1 }}>
+                    {e.online ? <span className="dot">●</span> : null} {e.displayName || e.username}
+                    {' '}<span className="lvl">{e.level}</span>
+                    <br /><span className="last">@{e.username}</span>
+                  </b>
+                  <span><b>{lbBy === 'coins'
+                    ? Number(e.coins).toLocaleString('id-ID') + ' koin'
+                    : Number(e.xp).toLocaleString('id-ID') + ' XP'}</b></span>
+                </div>
+              ))}
+              {!leaderboard.length && <p className="mut">Belum ada data.</p>}
+              <p className="mut">Tap nama untuk membuka PM.</p>
             </div>
           </div>
         )}
