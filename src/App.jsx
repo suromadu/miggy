@@ -145,6 +145,10 @@ export default function App() {
   const [pokerBet, setPokerBet] = useState(50);
   const [bj, setBj] = useState(null);
   const [bjBet, setBjBet] = useState(50);
+  const [friendsData, setFriendsData] = useState({ friends: [], incoming: [], outgoing: [] });
+  const [friendTo, setFriendTo] = useState('');
+  const [friendBusy, setFriendBusy] = useState(false);
+  const [friendsLoading, setFriendsLoading] = useState(false);
   const [lbBy, setLbBy] = useState('xp');
   const [leaderboard, setLeaderboard] = useState([]);
   const [profile, setProfile] = useState(null);
@@ -176,6 +180,34 @@ export default function App() {
     try { setConvs((await api('/api/pm/conversations')).conversations || []); }
     catch { /* server lama: daftar online tetap jalan */ }
   }, []);
+
+  const loadFriends = useCallback(async () => {
+    if (!getToken()) return;
+    setFriendsLoading(true);
+    try {
+      const d = await api('/api/friends');
+      setFriendsData({ friends: d.friends || [], incoming: d.incoming || [], outgoing: d.outgoing || [] });
+    } catch (e) { banner(e.message); }
+    setFriendsLoading(false);
+  }, [banner]);
+
+  const friendAction = useCallback(async (fn, okText) => {
+    if (friendBusy) return;
+    setFriendBusy(true);
+    try {
+      const d = await fn();
+      if (okText) banner(typeof okText === 'function' ? okText(d) : okText, true);
+      await loadFriends();
+    } catch (e) { banner(e.message); }
+    setFriendBusy(false);
+  }, [banner, friendBusy, loadFriends]);
+
+  const requestFriend = useCallback((username) => friendAction(
+    () => api('/api/friends/request', { method: 'POST', body: { username } }),
+    (d) => (d.request?.status === 'accepted'
+      ? `Kamu dan ${username} sekarang berteman.`
+      : `Permintaan pertemanan terkirim ke ${username}.`),
+  ), [friendAction]);
 
   const openPm = useCallback(async (username) => {
     setPmUser(username);
@@ -231,11 +263,21 @@ export default function App() {
       } else if (m.type === 'coin_purchase_request_status') {
         toast('Permintaan beli: ' + m.request.status);
         notify('Miggy — Permintaan beli', 'Status permintaan beli: ' + m.request.status);
+      } else if (m.type === 'friend_request') {
+        const from = m.request?.from?.username || 'seseorang';
+        toast(`👥 Permintaan pertemanan dari ${from} — tap untuk membuka`, () => { setTab('friends'); loadFriends(); });
+        notify('Miggy — Permintaan pertemanan', `Permintaan pertemanan dari ${from}`);
+        loadFriends();
+      } else if (m.type === 'friend_accepted') {
+        const who = m.friend?.username || 'seseorang';
+        toast(`👥 Kamu dan ${who} sekarang berteman.`, () => { setTab('friends'); loadFriends(); });
+        notify('Miggy — Teman baru', `Kamu dan ${who} sekarang berteman.`);
+        loadFriends();
       } else if (m.type === 'command_result' || m.type === 'gift_result') toast(m.text);
       else if (m.type === 'xp_update' || m.type === 'coins_changed') setMe(m.user);
       else if (m.type === 'error') banner(m.message);
     };
-  }, [appendPm, banner, loadConversations, openPm, toast]);
+  }, [appendPm, banner, loadConversations, loadFriends, openPm, toast]);
 
   const wsSend = (o) => {
     const ws = wsRef.current;
@@ -247,7 +289,8 @@ export default function App() {
     connectWs();
     loadRooms();
     loadConversations();
-  }, [connectWs, loadConversations, loadRooms]);
+    loadFriends();
+  }, [connectWs, loadConversations, loadFriends, loadRooms]);
 
   useEffect(() => {
     if (getToken()) {
@@ -275,7 +318,7 @@ export default function App() {
       setLeaderboard(d.entries || []);
     } catch (e) { banner(e.message); }
   }, [banner]);
-const loadGame = useCallback(async () => {
+  const loadGame = useCallback(async () => {
     loadLeaderboard(lbBy);
     try {
       const d = await api('/api/game/state');
@@ -285,7 +328,7 @@ const loadGame = useCallback(async () => {
     } catch (e) { banner(e.message); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [banner, lbBy, loadLeaderboard]);
-const loadProfile = useCallback(async () => {
+  const loadProfile = useCallback(async () => {
     try {
       const d = await api('/api/me');
       setMe(d.user);
@@ -299,6 +342,7 @@ const loadProfile = useCallback(async () => {
     setTab(t);
     if (t === 'room') loadRooms();
     if (t === 'pm') loadConversations();
+    if (t === 'friends') loadFriends();
     if (t === 'gift') loadGifts();
     if (t === 'shop') loadShop();
     if (t === 'game') loadGame();
@@ -400,11 +444,12 @@ const loadProfile = useCallback(async () => {
         <button className="ghost" onClick={logout}>Keluar akun</button>
       </header>
       <nav>
-        {[['room', 'ROOM'], ['pm', 'PM'], ['gift', 'GIFT'], ['shop', 'TOKO KOIN'], ['game', 'GAME'], ['profile', 'PROFIL']]
+        {[['room', 'ROOM'], ['pm', 'PM'], ['friends', 'TEMAN'], ['gift', 'GIFT'], ['shop', 'TOKO KOIN'], ['game', 'GAME'], ['profile', 'PROFIL']]
           .map(([t, label]) => (
             <button key={t} className={tab === t ? 'on' : ''} onClick={() => gotoTab(t)}>
               {label}
               {t === 'pm' && unreadPm.size > 0 && <span className="badge">{unreadPm.size}</span>}
+              {t === 'friends' && friendsData.incoming.length > 0 && <span className="badge">{friendsData.incoming.length}</span>}
             </button>
           ))}
       </nav>
@@ -502,7 +547,24 @@ const loadProfile = useCallback(async () => {
             <div className="chips">{online.filter((u) => u.username !== me.username).map(chip)}</div>
             {pmUser && (
               <div>
-                <p><b>PM dengan {pmUser}</b></p>
+                <div className="row" style={{ alignItems: 'center' }}>
+                  <b style={{ flex: 1 }}>PM dengan {pmUser}</b>
+                  {(() => {
+                    if (pmUser === me.username) return null;
+                    const inc = friendsData.incoming.find((r) => r.from.username === pmUser);
+                    if (friendsData.friends.some((f) => f.username === pmUser))
+                      return <button className="ghost" disabled>Teman ✓</button>;
+                    if (inc) return (
+                      <button className="btn2" disabled={friendBusy} onClick={() => friendAction(
+                        () => api(`/api/friends/${inc.id}/accept`, { method: 'POST', body: {} }),
+                        `Kamu dan ${pmUser} sekarang berteman.`)}>Terima Permintaan</button>);
+                    if (friendsData.outgoing.some((r) => r.to.username === pmUser))
+                      return <button className="ghost" disabled>Menunggu</button>;
+                    return (
+                      <button className="btn2" disabled={friendBusy}
+                        onClick={() => requestFriend(pmUser)}>Tambah Teman</button>);
+                  })()}
+                </div>
                 <div className="chatlog" ref={pmLogRef}>
                   {pmMsgs.map((m, i) => <Msg key={m.id || i} m={m} />)}
                 </div>
@@ -523,6 +585,72 @@ const loadProfile = useCallback(async () => {
                 <p className="mut">Kirim gambar dari kamera/file: {IMAGE_COST} koin per gambar.</p>
               </div>
             )}
+          </div>
+        )}
+
+        {tab === 'friends' && (
+          <div>
+            <div className="band">👥 Permintaan Masuk ({friendsData.incoming.length})</div>
+            {friendsData.incoming.length ? friendsData.incoming.map((r) => (
+              <div key={r.id} className="conv">
+                <b style={{ flex: 1 }}>
+                  {r.from.displayName || r.from.username}
+                  {' '}<span className="lvl">{r.from.level}</span>
+                  <br /><span className="last">@{r.from.username}</span>
+                </b>
+                <span className="row" style={{ flex: '0 0 auto' }}>
+                  <button className="btn2" disabled={friendBusy} onClick={() => friendAction(
+                    () => api(`/api/friends/${r.id}/accept`, { method: 'POST', body: {} }),
+                    `Kamu dan ${r.from.username} sekarang berteman.`)}>Terima</button>
+                  <button className="ghost" disabled={friendBusy} onClick={() => friendAction(
+                    () => api(`/api/friends/${r.id}/reject`, { method: 'POST', body: {} }),
+                    `Permintaan dari ${r.from.username} ditolak.`)}>Tolak</button>
+                </span>
+              </div>
+            )) : <p className="mut">Tidak ada permintaan masuk.</p>}
+            <div className="band">➕ Tambah Teman</div>
+            <div className="sendrow" style={{ margin: '0 0 10px' }}>
+              <input value={friendTo} onChange={(e) => setFriendTo(e.target.value)} placeholder="ID / username persis" />
+              <button className="btn2" disabled={friendBusy} onClick={() => {
+                const to = friendTo.trim();
+                if (!to) return banner('Isi ID tujuan dulu.');
+                if (to === me.username) return banner('Tidak bisa meminta pertemanan ke diri sendiri.');
+                requestFriend(to).then(() => setFriendTo(''));
+              }}>Tambah</button>
+            </div>
+            <div className="band">👥 Teman ({friendsData.friends.length}) — tap nama untuk PM</div>
+            {friendsLoading && !friendsData.friends.length
+              ? <p className="mut">Memuat daftar teman…</p>
+              : friendsData.friends.length
+                ? [...friendsData.friends]
+                  .sort((a, b) => Number(b.online) - Number(a.online))
+                  .map((f) => (
+                    <div key={f.username} className="conv">
+                      <b style={{ flex: 1, cursor: 'pointer' }} onClick={() => openPm(f.username)}>
+                        {f.online ? <span className="dot">●</span> : null} {f.displayName || f.username}
+                        {' '}<span className="lvl">{f.level}</span>
+                        <br /><span className="last">@{f.username}{f.status ? ' · ' + f.status : ''}</span>
+                      </b>
+                      <button className="ghost" disabled={friendBusy} onClick={() => {
+                        if (!confirm(`Hapus ${f.username} dari daftar teman?`)) return;
+                        friendAction(
+                          () => api('/api/friends/' + encodeURIComponent(f.username), { method: 'DELETE', body: {} }),
+                          `${f.username} dihapus dari daftar teman.`);
+                      }}>Hapus</button>
+                    </div>
+                  ))
+                : <p className="mut">Belum ada teman.</p>}
+            <div className="band">🕘 Permintaan Terkirim ({friendsData.outgoing.length})</div>
+            {friendsData.outgoing.length ? friendsData.outgoing.map((r) => (
+              <div key={r.id} className="conv">
+                <b style={{ flex: 1 }}>
+                  {r.to.displayName || r.to.username}
+                  {' '}<span className="lvl">{r.to.level}</span>
+                  <br /><span className="last">@{r.to.username}</span>
+                </b>
+                <span className="mut">menunggu</span>
+              </div>
+            )) : <p className="mut">Tidak ada permintaan terkirim.</p>}
           </div>
         )}
 
