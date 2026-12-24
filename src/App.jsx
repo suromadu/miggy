@@ -198,8 +198,11 @@ export default function App() {
       const d = await fn();
       if (okText) banner(typeof okText === 'function' ? okText(d) : okText, true);
       await loadFriends();
+      setFriendBusy(false);
+      return true;
     } catch (e) { banner(e.message); }
     setFriendBusy(false);
+    return false;
   }, [banner, friendBusy, loadFriends]);
 
   const requestFriend = useCallback((username) => friendAction(
@@ -366,6 +369,8 @@ export default function App() {
     setToken('');
     setMe(null);
     setUnreadPm(new Set());
+    setFriendsData({ friends: [], incoming: [], outgoing: [] });
+    setFriendTo('');
     wsRef.current?.close();
     setUsername(localStorage.getItem('miggy_saved_id') || '');
   };
@@ -615,7 +620,7 @@ export default function App() {
                 const to = friendTo.trim();
                 if (!to) return banner('Isi ID tujuan dulu.');
                 if (to === me.username) return banner('Tidak bisa meminta pertemanan ke diri sendiri.');
-                requestFriend(to).then(() => setFriendTo(''));
+                requestFriend(to).then((ok) => { if (ok) setFriendTo(''); });
               }}>Tambah</button>
             </div>
             <div className="band">👥 Teman ({friendsData.friends.length}) — tap nama untuk PM</div>
