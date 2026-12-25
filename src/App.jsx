@@ -149,7 +149,16 @@ export default function App() {
   const [friendTo, setFriendTo] = useState('');
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendsLoading, setFriendsLoading] = useState(false);
-const [feedPosts, setFeedPosts] = useState([]);
+const [adminReqs, setAdminReqs] = useState([]);
+  const [adminVouchers, setAdminVouchers] = useState([]);
+  const [newVouchers, setNewVouchers] = useState([]);
+  const [coinTo, setCoinTo] = useState('');
+  const [coinAmt, setCoinAmt] = useState(1000);
+  const [roleTo, setRoleTo] = useState('');
+  const [roleVal, setRoleVal] = useState('moderator');
+  const [vouCoins, setVouCoins] = useState(1000);
+  const [vouCount, setVouCount] = useState(1);
+  const [feedPosts, setFeedPosts] = useState([]);
   const [feedInput, setFeedInput] = useState('');
   const [lbBy, setLbBy] = useState('xp');
   const [leaderboard, setLeaderboard] = useState([]);
@@ -317,6 +326,14 @@ const [feedPosts, setFeedPosts] = useState([]);
       setPendingReq((r.requests || []).find((x) => x.status === 'pending') || null);
     } catch (e) { banner(e.message); }
   }, [banner]);
+  const loadAdmin = useCallback(async () => {
+    try {
+      const r = await api('/api/admin/purchase-requests?status=pending');
+      setAdminReqs(r.requests || []);
+      const v = await api('/api/admin/vouchers?status=unused&limit=50');
+      setAdminVouchers(v.vouchers || []);
+    } catch (e) { banner(e.message); }
+  }, [banner]);
   const loadFeed = useCallback(async () => {
     try { setFeedPosts((await api('/api/feed?limit=50')).posts || []); } catch (e) { banner(e.message); }
   }, [banner]);
@@ -352,6 +369,7 @@ const [feedPosts, setFeedPosts] = useState([]);
     if (t === 'pm') loadConversations();
     if (t === 'friends') loadFriends();
     if (t === 'feed') loadFeed();
+    if (t === 'admin') loadAdmin();
     if (t === 'gift') loadGifts();
     if (t === 'shop') loadShop();
     if (t === 'game') loadGame();
@@ -455,7 +473,7 @@ const [feedPosts, setFeedPosts] = useState([]);
         <button className="ghost" onClick={logout}>Keluar akun</button>
       </header>
       <nav>
-        {[['room', 'ROOM'], ['pm', 'PM'], ['friends', 'TEMAN'], ['feed', 'FEED'], ['gift', 'GIFT'], ['shop', 'TOKO KOIN'], ['game', 'GAME'], ['profile', 'PROFIL']]
+        {[['room', 'ROOM'], ['pm', 'PM'], ['friends', 'TEMAN'], ['feed', 'FEED'], ['gift', 'GIFT'], ['shop', 'TOKO KOIN'], ['game', 'GAME'], ['profile', 'PROFIL'], ...(me.role === 'admin' ? [['admin', 'ADMIN']] : [])]
           .map(([t, label]) => (
             <button key={t} className={tab === t ? 'on' : ''} onClick={() => gotoTab(t)}>
               {label}
@@ -862,6 +880,99 @@ const [feedPosts, setFeedPosts] = useState([]);
                   } catch (e) { banner(e.message); }
                 }}>Tukar</button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'admin' && me.role === 'admin' && (
+          <div>
+            <div className="band">🛠️ Permintaan Beli Koin ({adminReqs.length} menunggu)</div>
+            {adminReqs.length === 0 && <p className="mut">Tidak ada permintaan menunggu.</p>}
+            {adminReqs.map((r) => (
+              <div key={r.id} className="card">
+                <b>{r.buyer?.username || '?'}</b> — 🪙 {fmt(r.coins)} koin · {r.priceLabel}
+                <div className="mut">{new Date(r.createdAt).toLocaleString('id-ID')}</div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <button className="btn" onClick={async () => {
+                    try {
+                      await api('/api/admin/purchase-requests/status', { method: 'POST', body: { id: r.id, status: 'done' } });
+                      loadAdmin(); toast('Permintaan selesai');
+                    } catch (e) { banner(e.message); }
+                  }}>Selesai</button>
+                  <button className="ghost" onClick={async () => {
+                    if (!window.confirm(`Tolak permintaan ${r.buyer?.username}?`)) return;
+                    try {
+                      await api('/api/admin/purchase-requests/status', { method: 'POST', body: { id: r.id, status: 'rejected' } });
+                      loadAdmin(); toast('Permintaan ditolak');
+                    } catch (e) { banner(e.message); }
+                  }}>Tolak</button>
+                </div>
+              </div>
+            ))}
+            <div className="band">🪙 Beri Koin</div>
+            <div className="card">
+              <label>ID penerima</label>
+              <input value={coinTo} onChange={(e) => setCoinTo(e.target.value)} placeholder="ID user" />
+              <label>Jumlah koin</label>
+              <input type="number" value={coinAmt} min="1" max="100000" onChange={(e) => setCoinAmt(e.target.value)} />
+              <p><button className="btn" onClick={async () => {
+                if (!coinTo.trim()) return banner('Isi ID penerima dulu.');
+                if (!window.confirm(`Beri ${coinAmt} koin ke ${coinTo.trim()}?`)) return;
+                try {
+                  const d = await api('/api/admin/coins', { method: 'POST', body: { username: coinTo.trim(), amount: Number(coinAmt) } });
+                  banner(`${coinAmt} koin terkirim ke ${d.user.username}. Saldo dia sekarang ${fmt(d.user.coins)}.`, true);
+                } catch (e) { banner(e.message); }
+              }}>Beri Koin</button></p>
+            </div>
+            <div className="band">🎟️ Buat Voucher</div>
+            <div className="card">
+              <label>Isi koin per voucher</label>
+              <input type="number" value={vouCoins} min="10" max="100000" onChange={(e) => setVouCoins(e.target.value)} />
+              <label>Jumlah voucher</label>
+              <input type="number" value={vouCount} min="1" max="100" onChange={(e) => setVouCount(e.target.value)} />
+              <p><button className="btn" onClick={async () => {
+                try {
+                  const d = await api('/api/admin/vouchers', { method: 'POST', body: { coins: Number(vouCoins), count: Number(vouCount) } });
+                  setNewVouchers(d.vouchers || []);
+                  loadAdmin();
+                  banner('Voucher dibuat. Salin kodenya sekarang — kode hanya tampil sekali.', true);
+                } catch (e) { banner(e.message); }
+              }}>Buat Voucher</button></p>
+              {newVouchers.map((v, i) => (
+                <div key={i} className="ok">🪙 {fmt(v.coins)} — <b>{v.code}</b></div>
+              ))}
+            </div>
+            <div className="band">🎟️ Voucher Belum Terpakai ({adminVouchers.length})</div>
+            {adminVouchers.map((v) => (
+              <div key={v.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>🪙 {fmt(v.coins)}{v.batchLabel ? ` · ${v.batchLabel}` : ''}</span>
+                <button className="ghost" onClick={async () => {
+                  if (!window.confirm('Cabut voucher ini?')) return;
+                  try {
+                    await api('/api/admin/vouchers/revoke', { method: 'POST', body: { id: v.id } });
+                    loadAdmin(); toast('Voucher dicabut');
+                  } catch (e) { banner(e.message); }
+                }}>Cabut</button>
+              </div>
+            ))}
+            <div className="band">👑 Jabatan</div>
+            <div className="card">
+              <label>ID user</label>
+              <input value={roleTo} onChange={(e) => setRoleTo(e.target.value)} placeholder="ID user" />
+              <label>Jabatan baru</label>
+              <select value={roleVal} onChange={(e) => setRoleVal(e.target.value)}>
+                <option value="member">member</option>
+                <option value="moderator">moderator</option>
+                <option value="admin">admin</option>
+              </select>
+              <p><button className="btn" onClick={async () => {
+                if (!roleTo.trim()) return banner('Isi ID user dulu.');
+                if (!window.confirm(`Ubah jabatan ${roleTo.trim()} jadi ${roleVal}?`)) return;
+                try {
+                  const d = await api('/api/admin/role', { method: 'POST', body: { username: roleTo.trim(), role: roleVal } });
+                  banner(`Jabatan ${d.user.username} sekarang ${d.user.role}.`, true);
+                } catch (e) { banner(e.message); }
+              }}>Ubah Jabatan</button></p>
             </div>
           </div>
         )}
