@@ -149,6 +149,8 @@ export default function App() {
   const [friendTo, setFriendTo] = useState('');
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendsLoading, setFriendsLoading] = useState(false);
+const [feedPosts, setFeedPosts] = useState([]);
+  const [feedInput, setFeedInput] = useState('');
   const [lbBy, setLbBy] = useState('xp');
   const [leaderboard, setLeaderboard] = useState([]);
   const [profile, setProfile] = useState(null);
@@ -315,6 +317,9 @@ export default function App() {
       setPendingReq((r.requests || []).find((x) => x.status === 'pending') || null);
     } catch (e) { banner(e.message); }
   }, [banner]);
+  const loadFeed = useCallback(async () => {
+    try { setFeedPosts((await api('/api/feed?limit=50')).posts || []); } catch (e) { banner(e.message); }
+  }, [banner]);
   const loadLeaderboard = useCallback(async (by) => {
     try {
       const d = await api('/api/leaderboard?by=' + by + '&limit=20');
@@ -346,6 +351,7 @@ export default function App() {
     if (t === 'room') loadRooms();
     if (t === 'pm') loadConversations();
     if (t === 'friends') loadFriends();
+    if (t === 'feed') loadFeed();
     if (t === 'gift') loadGifts();
     if (t === 'shop') loadShop();
     if (t === 'game') loadGame();
@@ -449,7 +455,7 @@ export default function App() {
         <button className="ghost" onClick={logout}>Keluar akun</button>
       </header>
       <nav>
-        {[['room', 'ROOM'], ['pm', 'PM'], ['friends', 'TEMAN'], ['gift', 'GIFT'], ['shop', 'TOKO KOIN'], ['game', 'GAME'], ['profile', 'PROFIL']]
+        {[['room', 'ROOM'], ['pm', 'PM'], ['friends', 'TEMAN'], ['feed', 'FEED'], ['gift', 'GIFT'], ['shop', 'TOKO KOIN'], ['game', 'GAME'], ['profile', 'PROFIL']]
           .map(([t, label]) => (
             <button key={t} className={tab === t ? 'on' : ''} onClick={() => gotoTab(t)}>
               {label}
@@ -656,6 +662,60 @@ export default function App() {
                 <span className="mut">menunggu</span>
               </div>
             )) : <p className="mut">Tidak ada permintaan terkirim.</p>}
+          </div>
+        )}
+
+        {tab === 'feed' && (
+          <div>
+            <div className="band">📰 Feed</div>
+            <div className="card">
+              <textarea value={feedInput} maxLength={280} rows={3}
+                onChange={(e) => setFeedInput(e.target.value)}
+                placeholder="Tulis sesuatu untuk semua orang… (maks 280 karakter)" />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="mut">{feedInput.length}/280</span>
+                <button className="btn" disabled={!feedInput.trim()} onClick={async () => {
+                  try {
+                    const d = await api('/api/feed', { method: 'POST', body: { body: feedInput.trim() } });
+                    setFeedPosts((cur) => [d.post, ...cur]);
+                    setFeedInput('');
+                    toast('Posting terkirim');
+                  } catch (e) { banner(e.message); }
+                }}>Posting</button>
+              </div>
+            </div>
+            {feedPosts.length === 0 && <p className="mut">Belum ada posting. Jadi yang pertama!</p>}
+            {feedPosts.map((p) => (
+              <div key={p.id} className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <b style={p.author?.nameColor ? { color: p.author.nameColor.color } : undefined}>
+                    {p.author?.badge ? p.author.badge.emoji + ' ' : ''}{p.author?.username || '?'}
+                    {p.author?.online ? ' 🟢' : ''}
+                  </b>
+                  <span className="mut">{new Date(p.createdAt).toLocaleString('id-ID')}</span>
+                </div>
+                {p.author?.title && <div className="mut">{p.author.title}</div>}
+                <p style={{ margin: '8px 0', whiteSpace: 'pre-wrap' }}>{p.body}</p>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className={p.likedByMe ? 'btn' : 'ghost'} onClick={async () => {
+                    try {
+                      const d = await api(`/api/feed/${p.id}/like`, { method: p.likedByMe ? 'DELETE' : 'POST', body: {} });
+                      setFeedPosts((cur) => cur.map((x) => (x.id === p.id ? d.post : x)));
+                    } catch (e) { banner(e.message); }
+                  }}>{p.likedByMe ? '❤️' : '🤍'} {p.likeCount}</button>
+                  {p.author?.username === me.username && (
+                    <button className="ghost" onClick={async () => {
+                      if (!window.confirm('Hapus posting ini?')) return;
+                      try {
+                        await api(`/api/feed/${p.id}`, { method: 'DELETE', body: {} });
+                        setFeedPosts((cur) => cur.filter((x) => x.id !== p.id));
+                        toast('Posting dihapus');
+                      } catch (e) { banner(e.message); }
+                    }}>🗑️ Hapus</button>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
