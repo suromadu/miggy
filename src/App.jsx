@@ -4,6 +4,22 @@ import { API, WS, IMAGE_COST, api, apiBinary, downscaleToJpeg, getToken, imageOb
 const fmt = (n) => Number(n || 0).toLocaleString('id-ID');
 const giftIcon = (icon) => `/assets/gifts/giftpack_${String(icon).padStart(2, '0')}.png`;
 
+// Badge level gambar 1..150 (sama seperti Android), satu sprite sheet
+// 15x10 sel 64px: /assets/levels-sheet.webp
+function LevelBadge({ level, size = 22 }) {
+  const lv = Math.min(Math.max(Number(level) || 1, 1), 150);
+  const col = (lv - 1) % 15;
+  const row = Math.floor((lv - 1) / 15);
+  return (
+    <span title={`Level ${lv}`} style={{
+      display: 'inline-block', width: size, height: size, verticalAlign: 'middle',
+      backgroundImage: 'url(/assets/levels-sheet.webp)',
+      backgroundSize: `${15 * size}px ${10 * size}px`,
+      backgroundPosition: `${-col * size}px ${-row * size}px`,
+    }} />
+  );
+}
+
 // ---------- Notifikasi browser ----------
 // Berfungsi selama tab terbuka (termasuk tab tersembunyi). Push saat
 // tab tertutup butuh web-push/VAPID di server — belum ada di backend.
@@ -35,7 +51,7 @@ function Msg({ m }) {
   return (
     <div className="msg">
       <span className="u">{m.from}</span>{' '}
-      {m.fromLevel != null && m.fromLevel !== '' && <span className="lvl">{m.fromLevel}</span>}
+      {m.fromLevel != null && m.fromLevel !== '' && <LevelBadge level={m.fromLevel} />}
       {m.body ? <>: {m.body}</> : null}
       {m.imageUrl && <MsgImage imageUrl={m.imageUrl} />}
     </div>
@@ -455,7 +471,7 @@ const [adminReqs, setAdminReqs] = useState([]);
 
   const chip = (u) => (
     <span key={u.username} className="chip" onClick={() => openPm(u.username)}>
-      {u.username} <span className="lvl">{u.level}</span>
+      {u.username} <LevelBadge level={u.level} />
     </span>
   );
 
@@ -465,7 +481,7 @@ const [adminReqs, setAdminReqs] = useState([]);
         <img src="/assets/logo.png" alt="" />
         <b>Miggy</b>
         <div className="me">
-          {me.username} · Lv {me.level}<br />🪙 {fmt(me.coins)} koin
+          {me.username} <LevelBadge level={me.level} size={26} /><br />🪙 {fmt(me.coins)} koin
         </div>
         {notifPerm === 'default' && (
           <button className="ghost" onClick={askNotif} title="Aktifkan notifikasi browser">🔔</button>
@@ -624,7 +640,7 @@ const [adminReqs, setAdminReqs] = useState([]);
               <div key={r.id} className="conv">
                 <b style={{ flex: 1 }}>
                   {r.from.displayName || r.from.username}
-                  {' '}<span className="lvl">{r.from.level}</span>
+                  {' '}<LevelBadge level={r.from.level} />
                   <br /><span className="last">@{r.from.username}</span>
                 </b>
                 <span className="row" style={{ flex: '0 0 auto' }}>
@@ -657,7 +673,7 @@ const [adminReqs, setAdminReqs] = useState([]);
                     <div key={f.username} className="conv">
                       <b style={{ flex: 1, cursor: 'pointer' }} onClick={() => openPm(f.username)}>
                         {f.online ? <span className="dot">●</span> : null} {f.displayName || f.username}
-                        {' '}<span className="lvl">{f.level}</span>
+                        {' '}<LevelBadge level={f.level} />
                         <br /><span className="last">@{f.username}{f.status ? ' · ' + f.status : ''}</span>
                       </b>
                       <button className="ghost" disabled={friendBusy} onClick={() => {
@@ -674,7 +690,7 @@ const [adminReqs, setAdminReqs] = useState([]);
               <div key={r.id} className="conv">
                 <b style={{ flex: 1 }}>
                   {r.to.displayName || r.to.username}
-                  {' '}<span className="lvl">{r.to.level}</span>
+                  {' '}<LevelBadge level={r.to.level} />
                   <br /><span className="last">@{r.to.username}</span>
                 </b>
                 <span className="mut">menunggu</span>
@@ -1067,7 +1083,7 @@ const [adminReqs, setAdminReqs] = useState([]);
                   </b>
                   <b style={{ flex: 1 }}>
                     {e.online ? <span className="dot">●</span> : null} {e.displayName || e.username}
-                    {' '}<span className="lvl">{e.level}</span>
+                    {' '}<LevelBadge level={e.level} />
                     <br /><span className="last">@{e.username}</span>
                   </b>
                   <span><b>{lbBy === 'coins'
