@@ -734,6 +734,61 @@ export default function App() {
                 </div>
               )}
             </div>
+            <div className="band">✨ Kosmetik</div>
+            {me && (
+              <div className="card" style={{ textAlign: 'center' }}>
+                <div className="mut">Pratinjau namamu</div>
+                <div style={{ fontSize: 18, marginTop: 6 }}>
+                  <span style={{
+                    display: 'inline-block', padding: '4px 14px', borderRadius: 999,
+                    border: me.frame ? `3px solid ${me.frame.color}` : '3px solid transparent',
+                    color: me.nameColor ? me.nameColor.color : undefined, fontWeight: 800,
+                  }}>
+                    {me.badge ? me.badge.emoji + ' ' : ''}{me.username}
+                  </span>
+                </div>
+                {me.title && <div className="mut">{me.title}</div>}
+              </div>
+            )}
+            {[['frame', '🖼️ Bingkai Avatar'], ['title', '🏷️ Gelar'], ['namecolor', '🎨 Warna Nama'], ['badge', '⭐ Lencana']].map(([slot, label]) => (
+              <div key={slot}>
+                <div className="band">{label}</div>
+                <div className="grid">
+                  {(shop.items || []).filter((it) => it.slot === slot).map((it) => (
+                    <div key={it.id} className="gift" style={it.equipped ? { outline: '2px solid var(--org)' } : undefined}>
+                      <div style={{
+                        fontSize: 34, width: 52, height: 52, margin: '0 auto', lineHeight: '52px',
+                        borderRadius: '50%',
+                        border: it.color ? `3px solid ${it.color}` : '3px solid transparent',
+                        color: slot === 'namecolor' ? it.color : undefined,
+                      }}>{it.emoji}</div>
+                      <div><b style={slot === 'namecolor' ? { color: it.color } : undefined}>{it.name}</b></div>
+                      <div className="mut">{it.description}</div>
+                      <div className="mut">🪙 {fmt(it.price)}</div>
+                      {!it.owned && (
+                        <button className="btn" disabled={shop.balance < it.price} onClick={async () => {
+                          if (!window.confirm(`Beli ${it.name} seharga ${it.price} koin?`)) return;
+                          try {
+                            const d = await api('/api/shop/buy', { method: 'POST', body: { itemId: it.id } });
+                            setMe(d.user); loadShop();
+                            banner(`${it.name} terbeli. Tap Pasang untuk memakainya.`, true);
+                          } catch (e) { banner(e.message); }
+                        }}>{shop.balance < it.price ? 'Koin kurang' : 'Beli'}</button>
+                      )}
+                      {it.owned && (
+                        <button className={it.equipped ? 'ghost' : 'btn2'} onClick={async () => {
+                          try {
+                            const d = await api('/api/shop/equip', { method: 'POST', body: { itemId: it.id } });
+                            setMe(d.user); loadShop();
+                            toast(d.equipped ? `${it.name} terpasang` : `${it.name} dilepas`);
+                          } catch (e) { banner(e.message); }
+                        }}>{it.equipped ? 'Terpasang · Lepas' : 'Pasang'}</button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
             <div className="band">🎟️ Tukar Voucher</div>
             <div className="card">
               <label>Kode voucher</label>
