@@ -44,3 +44,25 @@ label{font-size:13px;font-weight:600;color:var(--blue2);display:block;margin:12p
 .camwrap video{max-width:min(480px,94vw);max-height:62vh;border-radius:14px;background:#000}
 .camwrap .row{max-width:480px;width:100%}
 @media(max-width:560px){.chatlog{height:52vh}header .me{display:none}}
+.layout{display:block}
+.side{background:var(--blue2);display:flex;flex-direction:column;gap:4px;padding:12px}
+.side button{background:none;color:#bcd8ee;text-align:left;padding:11px 12px;font-size:15px;border-radius:10px}
+.side button.on{color:#fff;background:rgba(255,255,255,.14);border-left:3px solid var(--org)}
+.side.right{background:#fff;border-left:1px solid var(--line)}
+.side.right button{color:var(--blue2);background:var(--band)}
+.side.right button.on{background:var(--blue);color:#fff}
+.headava{width:38px;height:38px;border-radius:50%;object-fit:cover;cursor:pointer;border:2px solid rgba(255,255,255,.6)}
+.hamb{padding:8px 12px}
+.scrim{position:fixed;inset:0;background:rgba(4,24,40,.45);z-index:6}
+@media(min-width:1024px){
+ .layout{display:grid;grid-template-columns:210px minmax(0,1fr) 280px;align-items:start;max-width:1400px;margin:0 auto}
+ .side{position:sticky;top:52px;height:calc(100vh - 52px);overflow-y:auto}
+ .hamb,.scrim{display:none}
+ main{width:100%}
+}
+@media(max-width:1023px){
+ .side{position:fixed;top:0;bottom:0;width:250px;z-index:7;transition:transform .25s;overflow-y:auto;padding-top:18px}
+ .side.left{left:0;transform:translateX(-105%)}
+ .side.right{right:0;transform:translateX(105%)}
+ .side.open{transform:none;box-shadow:0 0 30px rgba(0,0,0,.3)}
+}

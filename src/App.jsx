@@ -125,6 +125,7 @@ function PlayCard({ code, held, onClick }) {
 export default function App() {
   const [me, setMe] = useState(null);
   const [tab, setTab] = useState('room');
+  const [drawer, setDrawer] = useState('');
   const [bannerState, setBannerState] = useState(null);
   const [toastState, setToastState] = useState(null);
   const [online, setOnline] = useState([]);
@@ -165,7 +166,7 @@ export default function App() {
   const [friendTo, setFriendTo] = useState('');
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendsLoading, setFriendsLoading] = useState(false);
-const [adminReqs, setAdminReqs] = useState([]);
+  const [adminReqs, setAdminReqs] = useState([]);
   const [adminVouchers, setAdminVouchers] = useState([]);
   const [newVouchers, setNewVouchers] = useState([]);
   const [coinTo, setCoinTo] = useState('');
@@ -478,26 +479,29 @@ const [adminReqs, setAdminReqs] = useState([]);
   return (
     <section>
       <header>
+        <button className="ghost hamb" onClick={() => setDrawer('left')} aria-label="Menu">☰</button>
         <img src="/assets/logo.png" alt="" />
         <b>Miggy</b>
         <div className="me">
           {me.username} <LevelBadge level={me.level} size={26} /><br />🪙 {fmt(me.coins)} koin
         </div>
-        {notifPerm === 'default' && (
-          <button className="ghost" onClick={askNotif} title="Aktifkan notifikasi browser">🔔</button>
-        )}
-        <button className="ghost" onClick={logout}>Keluar akun</button>
+        <img className="headava" alt="Profil" title="Profil & pengaturan"
+          src={me.avatarUrl ? API + me.avatarUrl : '/assets/logo.png'}
+          style={me.frame ? { border: `3px solid ${me.frame.color}` } : undefined}
+          onClick={() => setDrawer('right')} />
       </header>
-      <nav>
-        {[['room', 'ROOM'], ['pm', 'PM'], ['friends', 'TEMAN'], ['feed', 'FEED'], ['gift', 'GIFT'], ['shop', 'TOKO KOIN'], ['game', 'GAME'], ['profile', 'PROFIL'], ...(me.role === 'admin' ? [['admin', 'ADMIN']] : [])]
+      {drawer && <div className="scrim" onClick={() => setDrawer('')} />}
+      <div className="layout">
+      <aside className={'side left' + (drawer === 'left' ? ' open' : '')}>
+        {[['room', '💬 ROOM'], ['pm', '✉️ PM'], ['friends', '👥 TEMAN'], ['feed', '📰 FEED'], ['gift', '🎁 GIFT'], ['shop', '🪙 TOKO KOIN'], ['game', '🎮 GAME'], ...(me.role === 'admin' ? [['admin', '🛡️ ADMIN']] : [])]
           .map(([t, label]) => (
-            <button key={t} className={tab === t ? 'on' : ''} onClick={() => gotoTab(t)}>
+            <button key={t} className={tab === t ? 'on' : ''} onClick={() => { gotoTab(t); setDrawer(''); }}>
               {label}
               {t === 'pm' && unreadPm.size > 0 && <span className="badge">{unreadPm.size}</span>}
               {t === 'friends' && friendsData.incoming.length > 0 && <span className="badge">{friendsData.incoming.length}</span>}
             </button>
           ))}
-      </nav>
+      </aside>
       <main>
         {bannerState && <div className={bannerState.ok ? 'ok' : 'err'}>{bannerState.text}</div>}
 
@@ -1206,6 +1210,25 @@ const [adminReqs, setAdminReqs] = useState([]);
           </div>
         )}
       </main>
+      <aside className={'side right' + (drawer === 'right' ? ' open' : '')}>
+        <div style={{ textAlign: 'center' }}>
+          <img className="avatar" alt="Foto profil" style={{ margin: '0 auto', ...(me.frame ? { border: `4px solid ${me.frame.color}`, boxShadow: `0 0 0 3px ${me.frame.color}55, 0 0 14px ${me.frame.color}` } : {}) }}
+            src={me.avatarUrl ? API + me.avatarUrl : '/assets/logo.png'} />
+          <div style={{ fontWeight: 800, marginTop: 8, color: me.nameColor ? me.nameColor.color : undefined }}>
+            {me.badge ? me.badge.emoji + ' ' : ''}{me.displayName || me.username}
+          </div>
+          <div className="mut">@{me.username} <LevelBadge level={me.level} size={22} /></div>
+          {me.title && <div className="mut">{me.title}</div>}
+          <div className="mut">🪙 {fmt(me.coins)} koin</div>
+        </div>
+        <button className={tab === 'profile' ? 'on' : ''} onClick={() => { gotoTab('profile'); setDrawer(''); }}>👤 Profil & Pengaturan</button>
+        {notifPerm === 'default' && (
+          <button onClick={askNotif}>🔔 Aktifkan notifikasi</button>
+        )}
+        <button onClick={() => { gotoTab('shop'); setDrawer(''); }}>✨ Kosmetik</button>
+        <button onClick={logout}>🚪 Keluar akun</button>
+      </aside>
+      </div>
       {toastState && (
         <div className="toast" style={toastState.onClick ? { cursor: 'pointer' } : undefined}
           onClick={() => { toastState.onClick?.(); setToastState(null); }}>
