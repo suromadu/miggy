@@ -50,7 +50,16 @@ function Msg({ m }) {
   if (m.kind === 'system') return <div className="msg sys">{m.body}</div>;
   return (
     <div className="msg">
-      <span className="u">{m.from}</span>{' '}
+      {m.fromAvatarUrl && (
+        <img src={API + m.fromAvatarUrl} alt="" style={{
+          width: 22, height: 22, borderRadius: '50%', objectFit: 'cover', verticalAlign: -5, marginRight: 5,
+          border: m.fromFrameColor ? `2px solid ${m.fromFrameColor}` : '2px solid var(--line)',
+        }} />
+      )}
+      <span className="u" style={m.fromNameColor ? { color: m.fromNameColor } : undefined}>
+        {m.fromBadgeEmoji ? m.fromBadgeEmoji + ' ' : ''}{m.from}
+      </span>{' '}
+      {m.fromTitle && <span className="mut">[{m.fromTitle}] </span>}
       {m.fromLevel != null && m.fromLevel !== '' && <LevelBadge level={m.fromLevel} />}
       {m.body ? <>: {m.body}</> : null}
       {m.imageUrl && <MsgImage imageUrl={m.imageUrl} />}
