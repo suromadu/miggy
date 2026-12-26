@@ -131,9 +131,15 @@ function PlayCard({ code, held, onClick }) {
   );
 }
 
+const TAB_PATH = { room: '/chatroom', pm: '/pm', friends: '/teman', feed: '/feed', gift: '/gift', shop: '/toko', game: '/game', profile: '/profil', admin: '/admin' };
+const PATH_TAB = Object.fromEntries(Object.entries(TAB_PATH).map(([t, p]) => [p, t]));
+PATH_TAB['/'] = 'room'; PATH_TAB['/room'] = 'room'; PATH_TAB['/shop'] = 'shop'; PATH_TAB['/profile'] = 'profile'; PATH_TAB['/friends'] = 'friends';
+function tabFromPath() { return PATH_TAB[window.location.pathname.replace(/\/$/, '') || '/'] || 'room'; }
+function pushPath(path) { if (window.location.pathname !== path) window.history.pushState({}, '', path); }
+
 export default function App() {
   const [me, setMe] = useState(null);
-  const [tab, setTab] = useState('room');
+  const [tab, setTab] = useState(tabFromPath);
   const [drawer, setDrawer] = useState('');
   const [bannerState, setBannerState] = useState(null);
   const [toastState, setToastState] = useState(null);
@@ -253,6 +259,7 @@ export default function App() {
     setPmUser(username);
     setPmTo(username);
     setTab('pm');
+    pushPath('/@' + encodeURIComponent(username));
     setUnreadPm((s) => { const n = new Set(s); n.delete(username); return n; });
     try {
       const d = await api('/api/pm/' + encodeURIComponent(username) + '/messages');
@@ -391,6 +398,7 @@ export default function App() {
 
   const gotoTab = (t) => {
     setTab(t);
+    if (TAB_PATH[t]) pushPath(TAB_PATH[t]);
     if (t === 'room') loadRooms();
     if (t === 'pm') loadConversations();
     if (t === 'friends') loadFriends();
@@ -401,6 +409,19 @@ export default function App() {
     if (t === 'game') loadGame();
     if (t === 'profile') loadProfile();
   };
+
+  useEffect(() => {
+    if (!me) return;
+    const apply = () => {
+      const m = window.location.pathname.match(/^\/@(.+)$/);
+      if (m) { openPm(decodeURIComponent(m[1])); return; }
+      gotoTab(tabFromPath());
+    };
+    apply();
+    window.addEventListener('popstate', apply);
+    return () => window.removeEventListener('popstate', apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!me]);
 
   // ---------- Auth ----------
   const [username, setUsername] = useState(localStorage.getItem('miggy_saved_id') || '');
