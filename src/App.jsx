@@ -135,6 +135,7 @@ const TAB_PATH = { room: '/chatroom', pm: '/pm', friends: '/teman', feed: '/feed
 const PATH_TAB = Object.fromEntries(Object.entries(TAB_PATH).map(([t, p]) => [p, t]));
 PATH_TAB['/'] = 'room'; PATH_TAB['/room'] = 'room'; PATH_TAB['/shop'] = 'shop'; PATH_TAB['/profile'] = 'profile'; PATH_TAB['/friends'] = 'friends';
 function tabFromPath() { return PATH_TAB[window.location.pathname.replace(/\/$/, '') || '/'] || 'room'; }
+function roomSlug(name) { return String(name || '').trim().replace(/\s+/g, '-'); }
 function pushPath(path) { if (window.location.pathname !== path) window.history.pushState({}, '', path); }
 
 export default function App() {
@@ -283,7 +284,7 @@ export default function App() {
       const st = stateRef.current;
       if (m.type === 'welcome') { setMe(m.user); setOnline(m.online || []); }
       else if (m.type === 'presence') setOnline(m.online || []);
-      else if (m.type === 'room_joined') { setCurrentRoom(m.room); setChatMsgs(m.messages || []); }
+      else if (m.type === 'room_joined') { setCurrentRoom(m.room); setChatMsgs(m.messages || []); setTab('room'); pushPath('/room/' + encodeURIComponent(roomSlug(m.room.name))); }
       else if (m.type === 'room_message') {
         if (st.currentRoom && m.message.roomId === st.currentRoom.id)
           setChatMsgs((list) => [...list, m.message]);
@@ -415,6 +416,22 @@ export default function App() {
     const apply = () => {
       const m = window.location.pathname.match(/^\/@(.+)$/);
       if (m) { openPm(decodeURIComponent(m[1])); return; }
+      const rm = window.location.pathname.match(/^\/room\/(.+)$/);
+      if (rm) {
+        setTab('room');
+        const slug = decodeURIComponent(rm[1]).toLowerCase();
+        api('/api/rooms').then((d) => {
+          const list = d.rooms || []; setRooms(list);
+          const r = list.find((x) => roomSlug(x.name).toLowerCase() === slug);
+          if (!r) { banner('Room tidak ditemukan: ' + decodeURIComponent(rm[1])); return; }
+          let password;
+          if (r.locked) password = prompt('Password room ' + r.name) || '';
+          const send = () => wsSend({ type: 'join_room', roomId: r.id, ...(password ? { password } : {}) });
+          if (wsRef.current && wsRef.current.readyState === 1) send();
+          else setTimeout(send, 1200);
+        }).catch((e) => banner(e.message));
+        return;
+      }
       gotoTab(tabFromPath());
     };
     apply();
@@ -574,7 +591,7 @@ export default function App() {
             <div className="row" style={{ alignItems: 'center' }}>
               <button className="ghost" style={{ flex: '0 0 auto' }} onClick={() => {
                 wsSend({ type: 'leave_room', roomId: currentRoom.id });
-                setCurrentRoom(null); loadRooms();
+                setCurrentRoom(null); loadRooms(); pushPath('/chatroom');
               }}>← Room</button>
               <b style={{ flex: 1 }}>{currentRoom.name}</b>
             </div>
