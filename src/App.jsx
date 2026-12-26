@@ -229,6 +229,125 @@ function SnakeGame() {
   );
 }
 
+// ---------- Bubble Pop versi Miggy (skor lokal) ----------
+function BubblePop() {
+  const ref = useRef(null);
+  const st = useRef(null);
+  const [score, setScore] = useState(0);
+  const [best, setBest] = useState(() => +(localStorage.getItem('miggy_bubble_best') || 0));
+  const [over, setOver] = useState(false);
+  const COLS = 10, R = 18, W = COLS * R * 2, H = 480;
+  const COLORS = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#8e24aa'];
+  const pos = (r, c) => [R + c * R * 2 + (r % 2 ? R : 0), R + r * R * 1.72];
+  const neighbors = (r, c) => {
+    const d = r % 2 ? [[-1,0],[-1,1],[0,-1],[0,1],[1,0],[1,1]] : [[-1,-1],[-1,0],[0,-1],[0,1],[1,-1],[1,0]];
+    return d.map(([dr, dc]) => [r + dr, c + dc]).filter(([a, b]) => a >= 0 && b >= 0 && b < COLS - (a % 2));
+  };
+  const reset = () => {
+    const grid = [];
+    for (let r = 0; r < 6; r++) { grid.push([]); for (let c = 0; c < COLS - (r % 2); c++) grid[r].push(Math.floor(Math.random() * 4)); }
+    st.current = { grid, cur: Math.floor(Math.random() * 4), next: Math.floor(Math.random() * 4), shot: null, aim: null, shots: 0 };
+    setScore(0); setOver(false);
+  };
+  const draw = () => {
+    const cv = ref.current, s = st.current; if (!cv || !s) return;
+    const x = cv.getContext('2d');
+    x.fillStyle = '#0a2a44'; x.fillRect(0, 0, W, H);
+    s.grid.forEach((row, r) => row.forEach((v, c) => {
+      if (v == null) return; const [px, py] = pos(r, c);
+      x.fillStyle = COLORS[v]; x.beginPath(); x.arc(px, py, R - 1, 0, 7); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.45)'; x.beginPath(); x.arc(px - 6, py - 6, 5, 0, 7); x.fill();
+    }));
+    x.strokeStyle = 'rgba(255,255,255,.25)'; x.setLineDash([4, 6]);
+    x.beginPath(); x.moveTo(W / 2, H - 34);
+    if (s.aim) x.lineTo(s.aim[0], s.aim[1]); else x.lineTo(W / 2, H - 110);
+    x.stroke(); x.setLineDash([]);
+    if (s.shot) { x.fillStyle = COLORS[s.shot.color]; x.beginPath(); x.arc(s.shot.x, s.shot.y, R - 1, 0, 7); x.fill(); }
+    x.fillStyle = COLORS[s.cur]; x.beginPath(); x.arc(W / 2, H - 34, R - 1, 0, 7); x.fill();
+    x.fillStyle = COLORS[s.next]; x.beginPath(); x.arc(W / 2 + 52, H - 26, 11, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.font = '11px system-ui'; x.fillText('next', W / 2 + 40, H - 6);
+  };
+  useEffect(() => { reset(); draw(); }, []);
+  const settle = (r, c) => {
+    const s = st.current;
+    while (s.grid.length <= r) s.grid.push(Array(COLS - (s.grid.length % 2)).fill(null));
+    s.grid[r][c] = s.shot.color; s.shot = null;
+    const color = s.grid[r][c], seen = new Set(), stack = [[r, c]], group = [];
+    while (stack.length) {
+      const [a, b] = stack.pop(), k = a + ',' + b;
+      if (seen.has(k) || s.grid[a]?.[b] !== color) continue;
+      seen.add(k); group.push([a, b]); neighbors(a, b).forEach((n) => stack.push(n));
+    }
+    let gained = 0;
+    if (group.length >= 3) {
+      group.forEach(([a, b]) => { s.grid[a][b] = null; }); gained += group.length * 10;
+      const keep = new Set(), q = [];
+      (s.grid[0] || []).forEach((v, cc) => { if (v != null) q.push([0, cc]); });
+      while (q.length) {
+        const [a, b] = q.pop(), k = a + ',' + b;
+        if (keep.has(k) || s.grid[a]?.[b] == null) continue;
+        keep.add(k); neighbors(a, b).forEach((n) => q.push(n));
+      }
+      s.grid.forEach((row, a) => row.forEach((v, b) => {
+        if (v != null && !keep.has(a + ',' + b)) { s.grid[a][b] = null; gained += 20; }
+      }));
+    }
+    if (gained) setScore((v) => { const nv = v + gained; if (nv > best) { setBest(nv); localStorage.setItem('miggy_bubble_best', nv); } return nv; });
+    s.cur = s.next; s.next = Math.floor(Math.random() * 4);
+    if (++s.shots % 8 === 0) {
+      s.grid.unshift(Array(COLS).fill(null).map(() => Math.floor(Math.random() * 4)));
+      s.grid.forEach((row, a) => { row.length = COLS - (a % 2); });
+    }
+    if (s.grid.some((row, a) => a > 11 && row.some((v) => v != null))) setOver(true);
+    draw();
+  };
+  const shoot = (e) => {
+    const s = st.current; if (!s || s.shot || over) return;
+    const rect = ref.current.getBoundingClientRect();
+    const tx = (e.clientX - rect.left) * (W / rect.width), ty = (e.clientY - rect.top) * (H / rect.height);
+    let dx = tx - W / 2, dy = ty - (H - 34);
+    if (dy > -30) dy = -30;
+    const len = Math.hypot(dx, dy); dx = dx / len * 11; dy = dy / len * 11;
+    s.shot = { x: W / 2, y: H - 34, dx, dy, color: s.cur };
+    const step = () => {
+      const sh = s.shot; if (!sh) return;
+      sh.x += sh.dx; sh.y += sh.dy;
+      if (sh.x < R || sh.x > W - R) sh.dx *= -1;
+      let hit = sh.y <= R;
+      outer: for (let r = 0; r < s.grid.length; r++) for (let c = 0; c < s.grid[r].length; c++) {
+        if (s.grid[r][c] == null) continue;
+        const [px, py] = pos(r, c);
+        if (Math.hypot(px - sh.x, py - sh.y) < R * 1.82) { hit = true; break outer; }
+      }
+      if (hit) {
+        let bestCell = null, bd = 1e9;
+        for (let r = 0; r < s.grid.length + 1; r++) for (let c = 0; c < COLS - (r % 2); c++) {
+          if (s.grid[r]?.[c] != null) continue;
+          const [px, py] = pos(r, c), d = Math.hypot(px - sh.x, py - sh.y);
+          if (d < bd) { bd = d; bestCell = [r, c]; }
+        }
+        settle(bestCell[0], bestCell[1]); return;
+      }
+      draw(); requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  const aimMove = (e) => {
+    const rect = ref.current.getBoundingClientRect();
+    st.current.aim = [(e.clientX - rect.left) * (W / rect.width), (e.clientY - rect.top) * (H / rect.height)];
+    if (!st.current.shot) draw();
+  };
+  return (
+    <div className="card" style={{ textAlign: 'center' }}>
+      <p className="mut" style={{ marginTop: 0 }}>Skor {score} · Terbaik {best} · Tap arah buat nembak, samakan 3 warna!</p>
+      <canvas ref={ref} width={W} height={H} onClick={shoot} onMouseMove={aimMove}
+        style={{ width: 'min(100%,360px)', borderRadius: 14, touchAction: 'manipulation' }} />
+      {over && <p><b>Game over! Skor {score}</b></p>}
+      <div><button className="btn2" onClick={() => { reset(); draw(); }}>Main Lagi</button></div>
+    </div>
+  );
+}
+
 const TAB_PATH = { room: '/chatroom', pm: '/pm', friends: '/teman', feed: '/feed', gift: '/gift', shop: '/toko', game: '/game', profile: '/profil', admin: '/admin' };
 const PATH_TAB = Object.fromEntries(Object.entries(TAB_PATH).map(([t, p]) => [p, t]));
 PATH_TAB['/'] = 'room'; PATH_TAB['/room'] = 'room'; PATH_TAB['/shop'] = 'shop'; PATH_TAB['/profile'] = 'profile'; PATH_TAB['/friends'] = 'friends';
@@ -1157,13 +1276,7 @@ export default function App() {
           <div>
             <button className="ghost" onClick={() => { setGamePage(''); pushPath('/game'); }}>← Game</button>
             <div className="band">{gamePage === 'ular' ? '🐍 Ular-ularan' : gamePage === 'bubble' ? '🫧 Bubble Pop' : '❌⭕ Tic Tac Toe'}</div>
-            {gamePage === 'ular' ? <SnakeGame /> : gamePage === 'bubble' ? (
-              <div className="card" style={{ padding: 6 }}>
-                <iframe title="Bubblepop Master" src="https://www.excellenth5game.com/Bubblepop_Master/index_game.html?gamechannel=instant"
-                  style={{ width: '100%', height: '72vh', border: 0, borderRadius: 12 }} allow="autoplay; fullscreen" />
-                <p className="mut" style={{ textAlign: 'center' }}>Game dari Aha Game Center. Kalau tidak tampil, <a href="https://www.excellenth5game.com/Bubblepop_Master/index_game.html?gamechannel=instant" target="_blank" rel="noopener">buka langsung</a>.</p>
-              </div>
-            ) : <TicTacToe />}
+            {gamePage === 'ular' ? <SnakeGame /> : gamePage === 'bubble' ? <BubblePop /> : <TicTacToe />}
           </div>
         )}
 
