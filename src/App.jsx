@@ -515,7 +515,7 @@ export default function App() {
     const apply = () => {
       const m = window.location.pathname.match(/^\/@(.+)$/);
       if (m) { openPm(decodeURIComponent(m[1])); return; }
-      const gm = window.location.pathname.match(/^\/game\/(tic-tac-toe|ular)$/);
+      const gm = window.location.pathname.match(/^\/game\/(tic-tac-toe|ular|bubble)$/);
       if (gm) { setTab('game'); setGamePage(gm[1]); loadGame(); return; }
       setGamePage('');
       const rm = window.location.pathname.match(/^\/room\/(.+)$/);
@@ -1156,8 +1156,14 @@ export default function App() {
         {tab === 'game' && gamePage && (
           <div>
             <button className="ghost" onClick={() => { setGamePage(''); pushPath('/game'); }}>← Game</button>
-            <div className="band">{gamePage === 'ular' ? '🐍 Ular-ularan' : '❌⭕ Tic Tac Toe'}</div>
-            {gamePage === 'ular' ? <SnakeGame /> : <TicTacToe />}
+            <div className="band">{gamePage === 'ular' ? '🐍 Ular-ularan' : gamePage === 'bubble' ? '🫧 Bubble Pop' : '❌⭕ Tic Tac Toe'}</div>
+            {gamePage === 'ular' ? <SnakeGame /> : gamePage === 'bubble' ? (
+              <div className="card" style={{ padding: 6 }}>
+                <iframe title="Bubblepop Master" src="https://www.excellenth5game.com/Bubblepop_Master/index_game.html?gamechannel=instant"
+                  style={{ width: '100%', height: '72vh', border: 0, borderRadius: 12 }} allow="autoplay; fullscreen" />
+                <p className="mut" style={{ textAlign: 'center' }}>Game dari Aha Game Center. Kalau tidak tampil, <a href="https://www.excellenth5game.com/Bubblepop_Master/index_game.html?gamechannel=instant" target="_blank" rel="noopener">buka langsung</a>.</p>
+              </div>
+            ) : <TicTacToe />}
           </div>
         )}
 
@@ -1167,6 +1173,9 @@ export default function App() {
             <div className="grid">
               <div className="gift" onClick={() => { setGamePage('tic-tac-toe'); pushPath('/game/tic-tac-toe'); }}>
                 <div style={{ fontSize: 40 }}>❌⭕</div><b>Tic Tac Toe</b><div className="mut">Lawan bot</div>
+              </div>
+              <div className="gift" onClick={() => { setGamePage('bubble'); pushPath('/game/bubble'); }}>
+                <div style={{ fontSize: 40 }}>🫧</div><b>Bubble Pop</b><div className="mut">Tembak gelembung warna</div>
               </div>
               <div className="gift" onClick={() => { setGamePage('ular'); pushPath('/game/ular'); }}>
                 <div style={{ fontSize: 40 }}>🐍</div><b>Ular-ularan</b><div className="mut">Makan apel, skor tertinggi</div>
