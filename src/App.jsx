@@ -153,7 +153,7 @@ function TicTacToe() {
   };
   return (
     <div className="card" style={{ textAlign: 'center' }}>
-      <p className="mut" style={{ marginTop: 0 }}>Kamu ❌ lawan bot ⭕ · Skor {score.x} - {score.o} · Seri {score.d}</p>
+      <p className="mut" style={{ marginTop: 0 }}>Kamu ❌ lawan bot ⭕</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 84px)', gap: 8, justifyContent: 'center' }}>
         {board.map((v, i) => (
           <button key={i} onClick={() => move(i)} style={{ height: 84, fontSize: 40, background: 'var(--band)', borderRadius: 14 }}>
@@ -161,6 +161,7 @@ function TicTacToe() {
           </button>
         ))}
       </div>
+      <p className="mut">Skor {score.x} - {score.o} · Seri {score.d}</p>
       <p><b>{w === 'X' ? '🎉 Kamu menang!' : w === 'O' ? 'Bot menang. Coba lagi!' : w === 'draw' ? 'Seri!' : 'Giliranmu'}</b></p>
       <button className="btn2" onClick={() => setBoard(Array(9).fill(''))}>Main Lagi</button>
     </div>
@@ -213,8 +214,9 @@ function SnakeGame() {
   const btn = { width: 64, height: 56, fontSize: 24, background: 'var(--band)', borderRadius: 12 };
   return (
     <div className="card" style={{ textAlign: 'center' }}>
-      <p className="mut" style={{ marginTop: 0 }}>Skor {score} · Terbaik {best} · Makan apel merah, jangan nabrak!</p>
+      <p className="mut" style={{ marginTop: 0 }}>Makan apel merah, jangan nabrak!</p>
       <canvas ref={ref} width={360} height={360} style={{ width: 'min(100%,360px)', borderRadius: 14 }} />
+      <p className="mut">Skor {score} · Terbaik {best}</p>
       <div style={{ marginTop: 10 }}>
         {!playing && <button className="btn" onClick={() => { reset(); draw(); setPlaying(true); }}>▶️ Mulai</button>}
         {playing && <button className="ghost" onClick={() => setPlaying(false)}>⏸️ Jeda</button>}
@@ -339,9 +341,10 @@ function BubblePop() {
   };
   return (
     <div className="card" style={{ textAlign: 'center' }}>
-      <p className="mut" style={{ marginTop: 0 }}>Skor {score} · Terbaik {best} · Tap arah buat nembak, samakan 3 warna!</p>
+      <p className="mut" style={{ marginTop: 0 }}>Tap arah buat nembak, samakan 3 warna!</p>
       <canvas ref={ref} width={W} height={H} onClick={shoot} onMouseMove={aimMove}
         style={{ width: 'min(100%,360px)', borderRadius: 14, touchAction: 'manipulation' }} />
+      <p className="mut">Skor {score} · Terbaik {best}</p>
       {over && <p><b>Game over! Skor {score}</b></p>}
       <div><button className="btn2" onClick={() => { reset(); draw(); }}>Main Lagi</button></div>
     </div>
