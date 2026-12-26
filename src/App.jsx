@@ -131,6 +131,104 @@ function PlayCard({ code, held, onClick }) {
   );
 }
 
+// ---------- Tic Tac Toe (lawan bot) ----------
+function TicTacToe() {
+  const [board, setBoard] = useState(Array(9).fill(''));
+  const [score, setScore] = useState({ x: 0, o: 0, d: 0 });
+  const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const winner = (b) => { for (const l of lines) if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[1]] === b[l[2]]) return b[l[0]]; return b.every(Boolean) ? 'draw' : null; };
+  const w = winner(board);
+  const move = (i) => {
+    if (board[i] || w) return;
+    const b = [...board]; b[i] = 'X';
+    let res = winner(b);
+    if (!res) {
+      const empty = b.map((v, j) => v ? null : j).filter((v) => v != null);
+      const pick = (mark) => { for (const j of empty) { const t = [...b]; t[j] = mark; if (winner(t) === mark) return j; } return null; };
+      const j = pick('O') ?? pick('X') ?? (b[4] ? empty[Math.floor(Math.random() * empty.length)] : 4);
+      b[j] = 'O'; res = winner(b);
+    }
+    setBoard(b);
+    if (res) setScore((s) => ({ x: s.x + (res === 'X'), o: s.o + (res === 'O'), d: s.d + (res === 'draw') }));
+  };
+  return (
+    <div className="card" style={{ textAlign: 'center' }}>
+      <p className="mut" style={{ marginTop: 0 }}>Kamu ❌ lawan bot ⭕ · Skor {score.x} - {score.o} · Seri {score.d}</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 84px)', gap: 8, justifyContent: 'center' }}>
+        {board.map((v, i) => (
+          <button key={i} onClick={() => move(i)} style={{ height: 84, fontSize: 40, background: 'var(--band)', borderRadius: 14 }}>
+            {v === 'X' ? '❌' : v === 'O' ? '⭕' : ''}
+          </button>
+        ))}
+      </div>
+      <p><b>{w === 'X' ? '🎉 Kamu menang!' : w === 'O' ? 'Bot menang. Coba lagi!' : w === 'draw' ? 'Seri!' : 'Giliranmu'}</b></p>
+      <button className="btn2" onClick={() => setBoard(Array(9).fill(''))}>Main Lagi</button>
+    </div>
+  );
+}
+
+// ---------- Ular-ularan (Snake) ----------
+function SnakeGame() {
+  const ref = useRef(null);
+  const st = useRef(null);
+  const [score, setScore] = useState(0);
+  const [best, setBest] = useState(() => +(localStorage.getItem('miggy_snake_best') || 0));
+  const [playing, setPlaying] = useState(false);
+  const N = 18;
+  const reset = () => {
+    st.current = { snake: [[9, 9], [8, 9], [7, 9]], dir: [1, 0], next: [1, 0], food: [13, 9], dead: false };
+    setScore(0);
+  };
+  const draw = () => {
+    const c = ref.current; if (!c || !st.current) return;
+    const x = c.getContext('2d'); const cell = c.width / N;
+    x.fillStyle = '#0a2a44'; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = '#e53935';
+    x.beginPath(); x.arc((st.current.food[0] + .5) * cell, (st.current.food[1] + .5) * cell, cell * .38, 0, 7); x.fill();
+    st.current.snake.forEach(([sx, sy], i) => {
+      x.fillStyle = i === 0 ? '#ed7d1a' : '#2e9e4f';
+      x.fillRect(sx * cell + 1, sy * cell + 1, cell - 2, cell - 2);
+    });
+  };
+  useEffect(() => { reset(); draw(); }, []);
+  useEffect(() => {
+    if (!playing) return;
+    const t = setInterval(() => {
+      const s = st.current; s.dir = s.next;
+      const head = [s.snake[0][0] + s.dir[0], s.snake[0][1] + s.dir[1]];
+      if (head[0] < 0 || head[1] < 0 || head[0] >= N || head[1] >= N || s.snake.some(([a, b]) => a === head[0] && b === head[1])) {
+        setPlaying(false); draw(); return;
+      }
+      s.snake.unshift(head);
+      if (head[0] === s.food[0] && head[1] === s.food[1]) {
+        setScore((v) => { const nv = v + 10; if (nv > best) { setBest(nv); localStorage.setItem('miggy_snake_best', nv); } return nv; });
+        do { s.food = [Math.floor(Math.random() * N), Math.floor(Math.random() * N)]; }
+        while (s.snake.some(([a, b]) => a === s.food[0] && b === s.food[1]));
+      } else s.snake.pop();
+      draw();
+    }, 150);
+    return () => clearInterval(t);
+  }, [playing, best]);
+  const turn = (dx, dy) => { const s = st.current; if (s && !(s.dir[0] === -dx && s.dir[1] === -dy)) s.next = [dx, dy]; };
+  const btn = { width: 64, height: 56, fontSize: 24, background: 'var(--band)', borderRadius: 12 };
+  return (
+    <div className="card" style={{ textAlign: 'center' }}>
+      <p className="mut" style={{ marginTop: 0 }}>Skor {score} · Terbaik {best} · Makan apel merah, jangan nabrak!</p>
+      <canvas ref={ref} width={360} height={360} style={{ width: 'min(100%,360px)', borderRadius: 14 }} />
+      <div style={{ marginTop: 10 }}>
+        {!playing && <button className="btn" onClick={() => { reset(); draw(); setPlaying(true); }}>▶️ Mulai</button>}
+        {playing && <button className="ghost" onClick={() => setPlaying(false)}>⏸️ Jeda</button>}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,64px)', gap: 6, justifyContent: 'center', marginTop: 10 }}>
+        <span /><button style={btn} onClick={() => turn(0, -1)}>⬆️</button><span />
+        <button style={btn} onClick={() => turn(-1, 0)}>⬅️</button>
+        <button style={btn} onClick={() => turn(0, 1)}>⬇️</button>
+        <button style={btn} onClick={() => turn(1, 0)}>➡️</button>
+      </div>
+    </div>
+  );
+}
+
 const TAB_PATH = { room: '/chatroom', pm: '/pm', friends: '/teman', feed: '/feed', gift: '/gift', shop: '/toko', game: '/game', profile: '/profil', admin: '/admin' };
 const PATH_TAB = Object.fromEntries(Object.entries(TAB_PATH).map(([t, p]) => [p, t]));
 PATH_TAB['/'] = 'room'; PATH_TAB['/room'] = 'room'; PATH_TAB['/shop'] = 'shop'; PATH_TAB['/profile'] = 'profile'; PATH_TAB['/friends'] = 'friends';
@@ -142,6 +240,7 @@ export default function App() {
   const [me, setMe] = useState(null);
   const [tab, setTab] = useState(tabFromPath);
   const [drawer, setDrawer] = useState('');
+  const [gamePage, setGamePage] = useState('');
   const [bannerState, setBannerState] = useState(null);
   const [toastState, setToastState] = useState(null);
   const [online, setOnline] = useState([]);
@@ -416,6 +515,9 @@ export default function App() {
     const apply = () => {
       const m = window.location.pathname.match(/^\/@(.+)$/);
       if (m) { openPm(decodeURIComponent(m[1])); return; }
+      const gm = window.location.pathname.match(/^\/game\/(tic-tac-toe|ular)$/);
+      if (gm) { setTab('game'); setGamePage(gm[1]); loadGame(); return; }
+      setGamePage('');
       const rm = window.location.pathname.match(/^\/room\/(.+)$/);
       if (rm) {
         setTab('room');
@@ -1051,8 +1153,25 @@ export default function App() {
           </div>
         )}
 
-        {tab === 'game' && (
+        {tab === 'game' && gamePage && (
           <div>
+            <button className="ghost" onClick={() => { setGamePage(''); pushPath('/game'); }}>← Game</button>
+            <div className="band">{gamePage === 'ular' ? '🐍 Ular-ularan' : '❌⭕ Tic Tac Toe'}</div>
+            {gamePage === 'ular' ? <SnakeGame /> : <TicTacToe />}
+          </div>
+        )}
+
+        {tab === 'game' && !gamePage && (
+          <div>
+            <div className="band">🎲 Game Lainnya</div>
+            <div className="grid">
+              <div className="gift" onClick={() => { setGamePage('tic-tac-toe'); pushPath('/game/tic-tac-toe'); }}>
+                <div style={{ fontSize: 40 }}>❌⭕</div><b>Tic Tac Toe</b><div className="mut">Lawan bot</div>
+              </div>
+              <div className="gift" onClick={() => { setGamePage('ular'); pushPath('/game/ular'); }}>
+                <div style={{ fontSize: 40 }}>🐍</div><b>Ular-ularan</b><div className="mut">Makan apel, skor tertinggi</div>
+              </div>
+            </div>
             <div className="band">♠️ Poker — Jacks or Better</div>
             <div className="card">
               <div className="cardsrow">
