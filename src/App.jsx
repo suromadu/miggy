@@ -426,9 +426,14 @@ export default function App() {
           if (!r) { banner('Room tidak ditemukan: ' + decodeURIComponent(rm[1])); return; }
           let password;
           if (r.locked) password = prompt('Password room ' + r.name) || '';
-          const send = () => wsSend({ type: 'join_room', roomId: r.id, ...(password ? { password } : {}) });
-          if (wsRef.current && wsRef.current.readyState === 1) send();
-          else setTimeout(send, 1200);
+          let tries = 0;
+          const send = () => {
+            if (stateRef.current.currentRoom?.id === r.id) return;
+            if (wsRef.current && wsRef.current.readyState === 1)
+              wsSend({ type: 'join_room', roomId: r.id, ...(password ? { password } : {}) });
+            if (++tries < 8) setTimeout(send, 1000);
+          };
+          send();
         }).catch((e) => banner(e.message));
         return;
       }
