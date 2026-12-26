@@ -1012,7 +1012,8 @@ export default function App() {
           <div>
             <div className="band">♠️ Poker — Jacks or Better</div>
             <div className="card">
-              <div>
+              <div className="cardsrow">
+                {!poker && [0,1,2,3,4].map((i) => <PlayCard key={i} code={null} />)}
                 {poker?.cards?.map((c, i) => (
                   <PlayCard key={i} code={c} held={pokerHeld[i]}
                     onClick={poker.status === 'playing' ? () => {
@@ -1052,9 +1053,9 @@ export default function App() {
             <div className="band">🃏 Blackjack</div>
             <div className="card">
               <p className="mut" style={{ margin: 0 }}>Dealer</p>
-              <div>{bj?.dealerCards?.map((c, i) => <PlayCard key={i} code={c} />)}</div>
+              <div className="cardsrow">{!bj && [0,1].map((i) => <PlayCard key={i} code={null} />)}{bj?.dealerCards?.map((c, i) => <PlayCard key={i} code={c} />)}</div>
               <p className="mut" style={{ margin: '6px 0 0' }}>Kamu</p>
-              <div>{bj?.playerCards?.map((c, i) => <PlayCard key={i} code={c} />)}</div>
+              <div className="cardsrow">{!bj && [0,1].map((i) => <PlayCard key={i} code={null} />)}{bj?.playerCards?.map((c, i) => <PlayCard key={i} code={c} />)}</div>
               <p className="mut">
                 {!bj && 'Taruhan 10–500 koin.'}
                 {bj?.status === 'playing' && `Kartumu ${bj.playerValue}, dealer ${bj.dealerValue}. Taruhan ${bj.bet}.`}

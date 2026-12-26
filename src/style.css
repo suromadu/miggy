@@ -66,3 +66,6 @@ label{font-size:13px;font-weight:600;color:var(--blue2);display:block;margin:12p
  .side.right{right:0;transform:translateX(105%)}
  .side.open{transform:none;box-shadow:0 0 30px rgba(0,0,0,.3)}
 }
+
+.cardsrow{display:flex;flex-wrap:wrap;gap:6px}
+.cardsrow .playcard{margin:0;width:calc((100% - 24px)/5);max-width:58px;min-width:44px}
