@@ -832,6 +832,8 @@ const [adminReqs, setAdminReqs] = useState([]);
             {me && (
               <div className="card" style={{ textAlign: 'center' }}>
                 <div className="mut">Pratinjau namamu</div>
+                <img className="avatar" alt="Foto profil" style={{ margin: '10px auto 0', ...(me.frame ? { border: `4px solid ${me.frame.color}`, boxShadow: `0 0 0 3px ${me.frame.color}55, 0 0 14px ${me.frame.color}` } : {}) }}
+                  src={me.avatarUrl ? API + me.avatarUrl : '/assets/logo.png'} />
                 <div style={{ fontSize: 18, marginTop: 6 }}>
                   <span style={{
                     display: 'inline-block', padding: '4px 14px', borderRadius: 999,
@@ -1100,9 +1102,9 @@ const [adminReqs, setAdminReqs] = useState([]);
         {tab === 'profile' && profile && (
           <div>
             <div className="card">
-              {profile.avatarUrl
-                ? <img className="avatar" src={API + profile.avatarUrl} alt="Foto profil" />
-                : <img className="avatar" src="/assets/logo.png" alt="Foto profil" />}
+              <img className="avatar" alt="Foto profil"
+                src={profile.avatarUrl ? API + profile.avatarUrl : '/assets/logo.png'}
+                style={profile.frame ? { border: `4px solid ${profile.frame.color}`, boxShadow: `0 0 0 3px ${profile.frame.color}55, 0 0 14px ${profile.frame.color}` } : undefined} />
               <div className="row" style={{ maxWidth: 320, marginTop: 10 }}>
                 <ImageButtons maxDim={512} onImage={async ({ blob }) => {
                   try {
